@@ -1484,3 +1484,22 @@ fn next_and_clicks_step_through_on_click_cues_before_leaving_the_slide() {
     assert!(p.handle(Input::Continue).is_empty());
     assert_eq!(entered(&p.handle(Input::Next)), [iid(11)]);
 }
+
+#[test]
+fn clicking_a_plain_object_starts_a_waiting_step_but_a_trigger_object_does_not() {
+    let c = course(
+        vec![slide(10, json!({
+            "timeline": { "duration": 5000, "cuePoints": [{ "id": id(60), "time": 1, "waitForClick": true }] },
+            "blocks": [button(20), { "id": id(21), "type": "shape", "shape": "rectangle", "position": { "x": 0, "y": 0 }, "size": { "width": 10, "height": 10 } }],
+            "layers": [{ "id": id(30), "name": "Popup" }],
+            "triggers": [{ "id": id(61), "event": { "type": "click", "targetId": id(20) },
+                           "actions": [{ "type": "showLayer", "layerId": id(30) }] }]
+        }))],
+        json!({}),
+    );
+    let mut p = Player::new(c, 1);
+    p.handle(Input::Start);
+    p.handle(Input::Tick { ms: 100.0 });
+    assert!(!p.handle(Input::Click { block_id: iid(20) }).contains(&Effect::TimelineResumed), "the trigger's click is its own");
+    assert!(p.handle(Input::Click { block_id: iid(21) }).contains(&Effect::TimelineResumed));
+}

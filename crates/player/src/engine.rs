@@ -518,6 +518,19 @@ impl Player {
 
     /// A click: the block's click triggers, then its own button or hotspot
     /// action unless a trigger already navigated.
+    /// Whether a click on this block is meant for it: it, or a group around
+    /// it, has a click trigger, or it is a control.
+    fn takes_clicks(&self, block_id: &Id, groups: &[Id]) -> bool {
+        use scormcraft_core::schema::BlockKind as K;
+        let control = self.find_block(block_id).is_some_and(|b| {
+            matches!(b.kind, K::Button { .. } | K::Hotspot { .. } | K::Video { .. } | K::Audio { .. } | K::Embed { .. } | K::Slider { .. } | K::Dial { .. } | K::ScrollPanel { .. })
+        });
+        control
+            || self.current_slide().base.triggers.iter().any(|t| {
+                t.enabled && matches!(&t.event, TriggerEvent::Click { target_id } if target_id == block_id || groups.contains(target_id))
+            })
+    }
+
     fn click(&mut self, block_id: Id, fx: &mut Vec<Effect>, queue: &mut Queue) {
         let (action, clicked) = match self.find_block(&block_id) {
             Some(b) if self.block_state(b) != "disabled" => {
@@ -538,6 +551,9 @@ impl Player {
         // year marker made of a label and a line, clicked on its label),
         // innermost group first, as in Storyline.
         let groups = self.groups_around(&block_id);
+        // As in PowerPoint, clicking an object with nothing of its own to do
+        // starts the step the slide is waiting on.
+        let reveals = action.is_none() && self.waiting_for_click() && !self.takes_clicks(&block_id, &groups);
         queue.push_back((TriggerEvent::Click { target_id: block_id }, 0));
         for g in groups {
             queue.push_back((TriggerEvent::Click { target_id: g }, 0));
@@ -546,6 +562,9 @@ impl Player {
         self.run_triggers(queue, fx);
         if fx[before..].iter().any(|e| matches!(e, Effect::SlideEntered { .. })) {
             return;
+        }
+        if reveals {
+            self.set_paused(false, fx);
         }
         match action {
             Some(Ok(action)) => {

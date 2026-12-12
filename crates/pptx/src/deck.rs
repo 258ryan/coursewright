@@ -27,6 +27,8 @@ pub struct Deck<'p> {
     pub slide_order: Vec<Id>,
     /// `ppt/presentation.xml`, for its default text style.
     pub presentation: String,
+    /// Variables the slides' click animations count with.
+    pub variables: Vec<scormcraft_core::schema::Variable>,
 }
 
 impl<'p> Deck<'p> {
@@ -34,7 +36,7 @@ impl<'p> Deck<'p> {
         let k = STAGE_WIDTH / slide_width_emu;
         // 96 dpi: a point is 4/3 of a CSS pixel, before scaling to the stage.
         let px_per_pt = (96.0 / 72.0) * k * EMU_PER_PX;
-        Deck { pkg, k, px_per_pt, assets: AssetSink::default(), notes: Notes::default(), locale, slide_ids: HashMap::new(), slide_order: Vec::new(), presentation }
+        Deck { pkg, k, px_per_pt, assets: AssetSink::default(), notes: Notes::default(), locale, slide_ids: HashMap::new(), slide_order: Vec::new(), presentation, variables: Vec::new() }
     }
 
     /// Register a package file as an asset; its placeholder path.

@@ -162,7 +162,7 @@ fn placeholders_inherit_position_size_and_style_from_layout_and_master() {
     close(b.base.size.width, 576.0 - 19.2);
     close(style(b).font_size, 32.0);
     assert_eq!(style(b).font_family, "Verdana", "minor font through the default style");
-    assert_eq!(html(b), "<ul><li>One</li><li>Two</li></ul>");
+    assert_eq!(html(b), "<ul style=\"margin-top:0px;margin-bottom:0px\"><li>One</li><li>Two</li></ul>");
 }
 
 #[test]
@@ -598,6 +598,16 @@ fn highlighted_text_keeps_its_marker_colour() {
 }
 
 #[test]
+fn paragraphs_are_spaced_as_the_deck_says_not_as_a_browser_would() {
+    let body = "<a:p><a:r><a:t>One</a:t></a:r></a:p><a:p><a:pPr><a:spcBef><a:spcPts val=\"1800\"/></a:spcBef></a:pPr><a:r><a:t>Two</a:t></a:r></a:p>";
+    let got = run(&one(&text_box(2, "T", IN, IN, 2 * IN, IN, body)));
+    let text = html(&blocks(&got.course, 0)[0]);
+    assert!(text.starts_with("<p style=\"margin-top:0px;margin-bottom:0px\">"), "{text}");
+    // 18pt is 24px on a 1280px stage.
+    assert!(text.contains("margin-top:24px;margin-bottom:0px\">Two"), "{text}");
+}
+
+#[test]
 fn links_become_click_triggers() {
     let link = |id: u32, name: &str, hl: &str| {
         format!(
@@ -799,4 +809,27 @@ fn deep_alternate_content_and_unscaled_groups_are_bounded_too() {
     };
     let got = on_small_stack(move || import(&zip));
     assert!(got.is_ok() || matches!(got, Err(ImportError::Empty | ImportError::Invalid { .. })), "{got:?}");
+}
+
+#[test]
+fn click_an_object_animations_become_layers_and_triggers() {
+    let shapes = format!("{}{}", text_box(2, "Button", 0, 0, IN, IN, &para("", "Show")), text_box(3, "Popup", IN, 0, IN, IN, &para("", "Hi")));
+    let step = |class: &str| effect_par(10, class, 0, "clickEffect", 3, 0, 500);
+    let timing = format!(
+        "<p:timing><p:tnLst><p:par><p:cTn nodeType=\"tmRoot\"><p:childTnLst><p:seq><p:cTn nodeType=\"interactiveSeq\"><p:stCondLst><p:cond evt=\"onClick\" delay=\"0\"><p:tgtEl><p:spTgt spid=\"2\"/></p:tgtEl></p:cond></p:stCondLst><p:childTnLst>{}{}</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>",
+        step("entr"),
+        step("exit")
+    );
+    let mut s = SlideSpec::shapes(&shapes);
+    s.after = timing;
+    let got = run(&DeckSpec::new(vec![s]));
+    let slide = got.course.slides().next().unwrap();
+    assert_eq!(slide.base.blocks.len(), 1, "the popup left the slide for its layer");
+    let [layer] = &slide.base.layers[..] else { panic!("{:?}", slide.base.layers) };
+    assert!(!layer.visible);
+    assert_eq!(layer.timeline.as_ref().unwrap().entries.len(), 1);
+    assert_eq!(got.course.variables.len(), 1);
+    // The second step is listed first, so one click runs one step.
+    let actions: Vec<_> = slide.base.triggers.iter().map(|t| (t.conditions.len(), t.actions[0].clone())).collect();
+    assert_eq!(actions, [(1, TriggerAction::HideLayer { layer_id: layer.id.clone() }), (1, TriggerAction::ShowLayer { layer_id: layer.id.clone() })]);
 }

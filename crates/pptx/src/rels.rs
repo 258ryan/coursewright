@@ -69,6 +69,8 @@ pub enum Link {
     Prev,
     First,
     Last,
+    /// "End show".
+    End,
 }
 
 /// Read an `a:hlinkClick` / `a:hlinkHover` element.
@@ -80,6 +82,7 @@ pub fn link_of(n: Node, rels: &Rels) -> Option<Link> {
             "previousslide" => Some(Link::Prev),
             "firstslide" => Some(Link::First),
             "lastslide" => Some(Link::Last),
+            "endshow" => Some(Link::End),
             _ => None,
         };
     }
@@ -133,6 +136,6 @@ mod tests {
         assert_eq!(got[0], Some(Link::Url("https://example.com/".into())));
         assert_eq!(got[1], Some(Link::Slide("ppt/slides/slide2.xml".into())));
         assert_eq!(got[2], Some(Link::Next));
-        assert_eq!(got[3], None);
+        assert_eq!(got[3], Some(Link::End));
     }
 }

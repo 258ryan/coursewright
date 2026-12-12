@@ -32,6 +32,7 @@
 
 mod archive;
 mod assets;
+mod sequences;
 mod chart;
 mod color;
 mod deck;
@@ -170,6 +171,7 @@ pub fn import_limited(bytes: &[u8], max_expanded: u64) -> Result<Imported, Impor
         "stageSize": { "width": geom::STAGE_WIDTH as u32, "height": stage_height as u32 },
         "scenes": [{ "id": Id::with_prefix("scene").to_string(), "name": clip(&title, 255), "slides": slides }],
         "questionPools": [],
+        "variables": deck.variables,
     });
 
     let Deck { assets, notes: deck_notes, .. } = deck;

@@ -109,8 +109,19 @@ pub struct Effect {
     pub duration_ms: f64,
 }
 
+/// Animations PowerPoint plays when one object is clicked.
+#[derive(Debug, Clone)]
+pub struct Sequence {
+    /// The `cNvPr` id of the object to click.
+    pub trigger: u32,
+    /// One list of effects per click, with times from that click.
+    pub steps: Vec<Vec<Effect>>,
+}
+
 #[derive(Debug, Default)]
 pub struct Animations {
+    /// Click-an-object sequences, outside the slide's own order.
+    pub sequences: Vec<Sequence>,
     pub effects: Vec<Effect>,
     /// Times at which the slide waits for a click before playing on.
     pub clicks: Vec<f64>,
@@ -118,12 +129,60 @@ pub struct Animations {
     pub unsupported: Vec<String>,
 }
 
-/// Read the main sequence of `p:timing`.
+/// The effects of one click group, the first starting at `at`; when it ends.
+fn read_group(click_ctn: Node, at: f64, out: &mut Vec<Effect>, unsupported: &mut Vec<String>) -> f64 {
+    let mut end = at;
+    for sub in nested(click_ctn, "par") {
+        let Some(sub_ctn) = xml::child(sub, "cTn") else { continue };
+        let sub_start = at + delay(sub_ctn);
+        for eff in nested(sub_ctn, "par") {
+            let Some(ctn) = xml::child(eff, "cTn") else { continue };
+            let Some(class) = xml::attr(ctn, "presetClass") else { continue };
+            let start = sub_start + delay(ctn);
+            let dur = duration(ctn);
+            end = end.max(start + dur);
+            let Some(spid) = xml::find(ctn, "spTgt").and_then(|t| xml::num(t, "spid")) else { continue };
+            let id = xml::num(ctn, "presetID").unwrap_or(0.0) as u32;
+            let sub_type = xml::num(ctn, "presetSubtype").unwrap_or(0.0) as u32;
+            match map_effect(class, id, sub_type) {
+                Ok(animation) => out.push(Effect { spid: spid as u32, animation, start_ms: start, duration_ms: if animation_is_instant(id) { 0.0 } else { dur } }),
+                Err(why) => {
+                    if !unsupported.contains(&why) {
+                        unsupported.push(why);
+                    }
+                }
+            }
+        }
+    }
+    end
+}
+
+/// Read `p:timing`: the main sequence, then the click-an-object ones.
 pub fn read_animations(root: Node) -> Animations {
     let mut out = Animations::default();
     let Some(timing) = xml::find(root, "timing") else { return out };
-    if xml::find(timing, "interactiveSeq").is_some() {
-        out.unsupported.push("interactive (trigger) animation sequences".into());
+    for seq in timing.descendants().filter(|c| xml::is(*c, "cTn") && xml::attr(*c, "nodeType") == Some("interactiveSeq")) {
+        let trigger = xml::child(seq, "stCondLst")
+            .into_iter()
+            .flat_map(|l| xml::children(l, "cond"))
+            .filter(|c| xml::attr(*c, "evt") == Some("onClick"))
+            .find_map(|c| xml::find(c, "spTgt").and_then(|t| xml::num(t, "spid")));
+        let Some(trigger) = trigger else {
+            out.unsupported.push("animations started by something other than a click".into());
+            continue;
+        };
+        let mut steps = Vec::new();
+        for click in nested(seq, "par") {
+            let Some(ctn) = xml::child(click, "cTn") else { continue };
+            let mut effects = Vec::new();
+            read_group(ctn, 0.0, &mut effects, &mut out.unsupported);
+            if !effects.is_empty() {
+                steps.push(effects);
+            }
+        }
+        if !steps.is_empty() {
+            out.sequences.push(Sequence { trigger: trigger as u32, steps });
+        }
     }
     let Some(main) = timing.descendants().find(|c| xml::is(*c, "cTn") && xml::attr(*c, "nodeType") == Some("mainSeq")) else { return out };
     let mut cursor = 0.0_f64;
@@ -137,29 +196,7 @@ pub fn read_animations(root: Node) -> Animations {
             cursor = wait_at + 1.0;
         }
         let shown = out.effects.len();
-        let mut group_end = cursor;
-        for sub in nested(click_ctn, "par") {
-            let Some(sub_ctn) = xml::child(sub, "cTn") else { continue };
-            let sub_start = cursor + delay(sub_ctn);
-            for eff in nested(sub_ctn, "par") {
-                let Some(ctn) = xml::child(eff, "cTn") else { continue };
-                let Some(class) = xml::attr(ctn, "presetClass") else { continue };
-                let start = sub_start + delay(ctn);
-                let dur = duration(ctn);
-                group_end = group_end.max(start + dur);
-                let Some(spid) = xml::find(ctn, "spTgt").and_then(|t| xml::num(t, "spid")) else { continue };
-                let id = xml::num(ctn, "presetID").unwrap_or(0.0) as u32;
-                let sub_type = xml::num(ctn, "presetSubtype").unwrap_or(0.0) as u32;
-                match map_effect(class, id, sub_type) {
-                    Ok(animation) => out.effects.push(Effect { spid: spid as u32, animation, start_ms: start, duration_ms: if animation_is_instant(id) { 0.0 } else { dur } }),
-                    Err(why) => {
-                        if !out.unsupported.contains(&why) {
-                            out.unsupported.push(why);
-                        }
-                    }
-                }
-            }
-        }
+        let group_end = read_group(click_ctn, cursor, &mut out.effects, &mut out.unsupported);
         if on_click {
             if out.effects.len() > shown {
                 out.clicks.push(wait_at);

@@ -17,6 +17,7 @@ use crate::paint::{self, Paint};
 use crate::rels::{Link, Rels};
 use crate::shapes::{placeholders, Part, Styles, TitleCandidate, Walker};
 use crate::text::LstStyle;
+use crate::sequences;
 use crate::timing;
 use crate::xml;
 
@@ -98,12 +99,20 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
     if let Some(t) = tree(&doc) {
         w.walk(t, &Part { rels: &slide.rels, layout_phs: &layout_phs, master_phs: &master_phs }, &space, 0, &mut blocks);
     }
-    let (titles, links, shape_ids) = (std::mem::take(&mut w.titles), std::mem::take(&mut w.links), std::mem::take(&mut w.shape_ids));
+    let (titles, links, shape_ids, hovers) = (std::mem::take(&mut w.titles), std::mem::take(&mut w.links), std::mem::take(&mut w.shape_ids), std::mem::take(&mut w.hovers));
     drop(w);
 
     let id = deck.slide_ids.get(path).cloned().unwrap_or_else(|| Id::with_prefix("slide"));
     let cname = xml::child(doc.root_element(), "cSld").and_then(|c| xml::attr(c, "name"));
     let name = slide_name(&titles, cname, index);
+
+    // Animations; the click-an-object ones move their objects onto layers.
+    let anim = timing::read_animations(doc.root_element());
+    let clicks = sequences::build(&anim, &shape_ids, &mut blocks);
+    for why in &clicks.skipped {
+        deck.notes.add(format!("{label}: {why}"));
+    }
+    deck.variables.extend(clicks.variables);
 
     let mut slide_json = Map::new();
     slide_json.insert("id".into(), json!(id));
@@ -139,8 +148,6 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
         slide_json.insert("advanceDelayMs".into(), json!(ms.min(3_600_000)));
     }
 
-    // Entrance animations.
-    let anim = timing::read_animations(doc.root_element());
     for why in &anim.unsupported {
         deck.notes.add(format!("{label}: {why} are not supported and were left out."));
     }
@@ -148,10 +155,15 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
         slide_json.insert("timeline".into(), serde_json::to_value(tl).unwrap_or(Value::Null));
     }
 
-    // Links on shapes and text.
-    let triggers = triggers(deck, &links, &label);
-    if !triggers.is_empty() {
-        slide_json.insert("triggers".into(), serde_json::to_value(triggers).unwrap_or(Value::Null));
+    // Links on shapes and text, then the click animations.
+    if !clicks.layers.is_empty() {
+        slide_json.insert("layers".into(), serde_json::to_value(&clicks.layers).unwrap_or(Value::Null));
+    }
+    let mut all = triggers(deck, &links, &label, false);
+    all.extend(triggers(deck, &hovers, &label, true));
+    all.extend(clicks.triggers);
+    if !all.is_empty() {
+        slide_json.insert("triggers".into(), serde_json::to_value(all).unwrap_or(Value::Null));
     }
     Some(Value::Object(slide_json))
 }
@@ -269,7 +281,7 @@ fn timeline(anim: &timing::Animations, shape_ids: &std::collections::HashMap<u32
 }
 
 /// Click triggers for the links collected from shapes and text.
-fn triggers(deck: &mut Deck, links: &[(Id, Link)], label: &str) -> Vec<Trigger> {
+fn triggers(deck: &mut Deck, links: &[(Id, Link)], label: &str, hover: bool) -> Vec<Trigger> {
     let mut out = Vec::new();
     for (block, link) in links {
         let action = match link {
@@ -287,6 +299,7 @@ fn triggers(deck: &mut Deck, links: &[(Id, Link)], label: &str) -> Vec<Trigger> 
                     None
                 }
             },
+            Link::End => Some(TriggerAction::ExitCourse),
             Link::Next => Some(TriggerAction::NextSlide),
             Link::Prev => Some(TriggerAction::PrevSlide),
             Link::First | Link::Last => deck.edge_slide(matches!(link, Link::First)).map(|id| TriggerAction::GoToSlide { slide_id: id }),
@@ -295,7 +308,7 @@ fn triggers(deck: &mut Deck, links: &[(Id, Link)], label: &str) -> Vec<Trigger> 
             out.push(Trigger {
                 id: Id::with_prefix("trigger"),
                 name: None,
-                event: TriggerEvent::Click { target_id: block.clone() },
+                event: if hover { TriggerEvent::Hover { target_id: block.clone() } } else { TriggerEvent::Click { target_id: block.clone() } },
                 conditions: Vec::new(),
                 state_conditions: Vec::new(),
                 actions: vec![action],

@@ -97,6 +97,32 @@ impl RProps {
     }
 }
 
+/// `a:spcBef` or `a:spcAft`.
+#[derive(Debug, Clone, Copy)]
+pub enum Gap {
+    Points(f64),
+    /// A multiple of the line.
+    Lines(f64),
+}
+
+impl Gap {
+    fn read(n: Node) -> Option<Gap> {
+        if let Some(v) = xml::child(n, "spcPts").and_then(|s| xml::num(s, "val")) {
+            return Some(Gap::Points(v / 100.0));
+        }
+        xml::child(n, "spcPct").and_then(|s| xml::num(s, "val")).map(|v| Gap::Lines(v / 100_000.0))
+    }
+
+    fn px(gap: Option<Gap>, font_px: f64, px_per_pt: f64) -> f64 {
+        let px = match gap {
+            Some(Gap::Points(pt)) => pt * px_per_pt,
+            Some(Gap::Lines(n)) => n * font_px * SINGLE_SPACING,
+            None => 0.0,
+        };
+        px.clamp(0.0, 500.0)
+    }
+}
+
 /// Paragraph properties plus the run defaults that go with them.
 #[derive(Debug, Clone, Default)]
 pub struct PProps {
@@ -106,6 +132,9 @@ pub struct PProps {
     pub line_pct: Option<f64>,
     /// Exact line spacing, points.
     pub line_pts: Option<f64>,
+    /// Space around the paragraph.
+    pub space_before: Option<Gap>,
+    pub space_after: Option<Gap>,
     pub run: RProps,
 }
 
@@ -120,6 +149,12 @@ impl PProps {
         if o.line_pct.is_some() || o.line_pts.is_some() {
             self.line_pct = o.line_pct;
             self.line_pts = o.line_pts;
+        }
+        if o.space_before.is_some() {
+            self.space_before = o.space_before;
+        }
+        if o.space_after.is_some() {
+            self.space_after = o.space_after;
         }
         self.run.over(&o.run);
     }
@@ -148,6 +183,8 @@ impl PProps {
                         p.line_pts = Some(pts / 100.0);
                     }
                 }
+                "spcBef" => p.space_before = Gap::read(c),
+                "spcAft" => p.space_after = Gap::read(c),
                 "defRPr" => p.run = RProps::read(c, pal),
                 _ => {}
             }
@@ -365,6 +402,9 @@ pub fn convert(txbody: Node, stack: &[LstStyle], body: &BodyProps, env: &TextEnv
     let mut list_html = String::new();
     let base_align = base_para.align.unwrap_or(Algn::Left);
 
+    // Browsers put a gap between paragraphs and lists; PowerPoint only the
+    // gap the deck asks for. A lone paragraph has none to override.
+    let several = paras.len() > 1;
     for para in &paras {
         let inner: String = para.spans.iter().map(|s| span_html(s, &base_run, k, base_px)).collect();
         let text: String = para.spans.iter().map(|s| if s.is_break { "\n" } else { s.text.as_str() }).collect();
@@ -392,10 +432,19 @@ pub fn convert(txbody: Node, stack: &[LstStyle], body: &BodyProps, env: &TextEnv
             while let Some(t) = open_lists.pop() {
                 list_html.push_str(&format!("</li></{t}>"));
             }
-            units.push(std::mem::take(&mut list_html));
+            units.push(flush_list(std::mem::take(&mut list_html), several));
         }
         let align = para.props.align.unwrap_or(Algn::Left);
-        let attr = if align != base_align { format!(" style=\"text-align:{}\"", align_css(align)) } else { String::new() };
+        let mut css = Vec::new();
+        if align != base_align {
+            css.push(format!("text-align:{}", align_css(align)));
+        }
+        if several {
+            let size = para.spans.iter().find_map(|s| s.props.size).unwrap_or(DEFAULT_PT) * k;
+            css.push(format!("margin-top:{:.0}px", Gap::px(para.props.space_before, size, env.px_per_pt)));
+            css.push(format!("margin-bottom:{:.0}px", Gap::px(para.props.space_after, size, env.px_per_pt)));
+        }
+        let attr = if css.is_empty() { String::new() } else { format!(" style=\"{}\"", css.join(";")) };
         let inner = if inner.is_empty() { "<br>".to_owned() } else { inner };
         units.push(format!("<p{attr}>{inner}</p>"));
         plain.push(text);
@@ -404,9 +453,18 @@ pub fn convert(txbody: Node, stack: &[LstStyle], body: &BodyProps, env: &TextEnv
         while let Some(t) = open_lists.pop() {
             list_html.push_str(&format!("</li></{t}>"));
         }
-        units.push(list_html);
+        units.push(flush_list(list_html, several));
     }
     TextBody { units, plain: plain.join("\n"), style, max_px, jump }
+}
+
+/// A finished list, without the browser's gap around it among other text.
+fn flush_list(html: String, several: bool) -> String {
+    if !several {
+        return html;
+    }
+    let tag_end = html.find('>').unwrap_or(0);
+    format!("{} style=\"margin-top:0px;margin-bottom:0px\"{}", &html[..tag_end], &html[tag_end..])
 }
 
 fn align_css(a: Algn) -> &'static str {
@@ -592,8 +650,8 @@ mod tests {
         );
         assert_eq!(t.style.font_size, 42.67, "32pt");
         assert_eq!(t.units.len(), 2);
-        assert_eq!(t.units[0], "<ul><li>one<ul><li><span style=\"font-size:37.3px\">nested</span></li></ul></li><li>two</li></ul>");
-        assert_eq!(t.units[1], "<p>after</p>");
+        assert_eq!(t.units[0], "<ul style=\"margin-top:0px;margin-bottom:0px\"><li>one<ul><li><span style=\"font-size:37.3px\">nested</span></li></ul></li><li>two</li></ul>");
+        assert_eq!(t.units[1], "<p style=\"margin-top:0px;margin-bottom:0px\">after</p>");
         assert_eq!(t.plain, "one\nnested\ntwo\nafter");
     }
 
@@ -604,8 +662,8 @@ mod tests {
              <a:p><a:pPr algn='r'/><a:r><a:t>right</a:t></a:r></a:p>",
             "",
         );
-        assert_eq!(t.units[0], "<ol><li>a</li></ol>");
-        assert_eq!(t.units[1], "<p style=\"text-align:right\">right</p>");
+        assert_eq!(t.units[0], "<ol style=\"margin-top:0px;margin-bottom:0px\"><li>a</li></ol>");
+        assert_eq!(t.units[1], "<p style=\"text-align:right;margin-top:0px;margin-bottom:0px\">right</p>");
     }
 
     #[test]
@@ -614,7 +672,7 @@ mod tests {
             "<a:p><a:r><a:t>a&lt;b</a:t></a:r><a:br/><a:r><a:t>\"q\"</a:t></a:r></a:p><a:p/><a:p><a:r><a:t>z</a:t></a:r></a:p><a:p/>",
             "",
         );
-        assert_eq!(t.units, ["<p>a&lt;b<br>&quot;q&quot;</p>", "<p><br></p>", "<p>z</p>"]);
+        assert_eq!(t.units, ["<p style=\"margin-top:0px;margin-bottom:0px\">a&lt;b<br>&quot;q&quot;</p>", "<p style=\"margin-top:0px;margin-bottom:0px\"><br></p>", "<p style=\"margin-top:0px;margin-bottom:0px\">z</p>"]);
     }
 
     #[test]

@@ -134,12 +134,14 @@ pub struct Walker<'w, 'p> {
     nest: usize,
     pub titles: Vec<TitleCandidate>,
     pub links: Vec<(Id, Link)>,
+    /// Links that act when the pointer is over the object.
+    pub hovers: Vec<(Id, Link)>,
     pub shape_ids: HashMap<u32, Vec<Id>>,
 }
 
 impl<'w, 'p> Walker<'w, 'p> {
     pub fn new(deck: &'w mut Deck<'p>, pal: &'w Palette, styles: &'w Styles, label: String) -> Self {
-        Walker { deck, pal, styles, on_slide: false, label, order: 0, count: 0, capped: false, nest: 0, titles: Vec::new(), links: Vec::new(), shape_ids: HashMap::new() }
+        Walker { deck, pal, styles, on_slide: false, label, order: 0, count: 0, capped: false, nest: 0, titles: Vec::new(), links: Vec::new(), hovers: Vec::new(), shape_ids: HashMap::new() }
     }
 
     fn note(&mut self, text: impl AsRef<str>) {
@@ -235,6 +237,9 @@ impl<'w, 'p> Walker<'w, 'p> {
             if let Some(l) = xml::child(c, "hlinkClick").and_then(|h| link_of(h, part.rels)) {
                 self.links.push((block.base.id.clone(), l));
             }
+            if let Some(l) = xml::child(c, "hlinkHover").and_then(|h| link_of(h, part.rels)) {
+                self.hovers.push((block.base.id.clone(), l));
+            }
         }
         block
     }
@@ -251,7 +256,11 @@ impl<'w, 'p> Walker<'w, 'p> {
         }
         let ph_kind = ph.map(|p| xml::attr(p, "type").unwrap_or("obj"));
         let layout_ph = ph.and_then(|p| find_ph(part.layout_phs, ph_kind.unwrap_or("obj"), xml::attr(p, "idx"))).copied();
-        let master_ph = ph.and_then(|_| find_ph(part.master_phs, layout_ph.map_or(ph_kind.unwrap_or("obj"), |l| l.kind), None)).copied();
+        // Google Slides marks a placeholder it has cut loose from the layout with
+        // this index. With nothing on the layout, it inherits no master box's
+        // size or highlight either.
+        let detached = layout_ph.is_none() && ph.and_then(|p| xml::attr(p, "idx")) == Some("4294967295");
+        let master_ph = ph.filter(|_| !detached).and_then(|_| find_ph(part.master_phs, layout_ph.map_or(ph_kind.unwrap_or("obj"), |l| l.kind), None)).copied();
         let mut chain = Vec::new();
         chain.extend(master_ph.map(|p| p.node));
         chain.extend(layout_ph.map(|p| p.node));
