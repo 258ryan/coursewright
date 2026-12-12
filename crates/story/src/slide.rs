@@ -259,6 +259,9 @@ fn layer<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, id: Id, nu
     for b in &mut own {
         b.base.layer_order += under;
     }
+    if node.tag_name().name() == "feedBackLayer" {
+        keep_off_the_button(&mut own);
+    }
     blocks.extend(own);
     truncate(sh, &mut blocks, "objects on a layer");
     if let Some(list) = child(node, "trigLst") {
@@ -396,6 +399,43 @@ fn fit_to_stage(blocks: &mut [scormcraft_core::schema::Block], screen: Node, lay
         b.base.size.width = round(b.base.size.width * sx);
         b.base.size.height = round(b.base.size.height * sy);
     }
+}
+
+/// A message longer than its placeholder would run under Continue. Storyline
+/// gives it a scrollbar; here the type is made small enough to show it all.
+fn keep_off_the_button(blocks: &mut [scormcraft_core::schema::Block]) {
+    use scormcraft_core::schema::BlockKind;
+    // Continue arrives as a button or as words on a filled box: either way
+    // it is the lowest thing with words.
+    let Some(button) = blocks.iter().filter(|b| matches!(b.kind, BlockKind::Button { .. } | BlockKind::Text { .. })).map(|b| b.base.position.y).reduce(f64::max) else { return };
+    for b in blocks {
+        let (top, width) = (b.base.position.y, b.base.size.width);
+        let BlockKind::Text { content, style } = &mut b.kind else { continue };
+        if top >= button {
+            continue;
+        }
+        let Some(html) = content.get("en-US") else { continue };
+        // The words of each paragraph, tags left out.
+        let lines: Vec<usize> = html.split("</p>").flat_map(|p| p.split("<br>")).map(letters).filter(|n| *n > 0).collect();
+        let sides = style.inset.unwrap_or_default();
+        let room = button - top - sides.top - sides.bottom - 4.0;
+        let wide = (width - sides.left - sides.right).max(1.0);
+        let tall = |size: f64| lines.iter().map(|n| (*n as f64 * size * 0.5 / wide).ceil() * size * style.line_height).sum::<f64>();
+        while style.font_size > 11.0 && tall(style.font_size) > room {
+            style.font_size -= 0.5;
+        }
+    }
+}
+
+fn letters(html: &str) -> usize {
+    let mut inside = false;
+    html.chars()
+        .filter(|c| {
+            let tag = inside || *c == '<';
+            inside = tag && *c != '>';
+            !tag
+        })
+        .count()
 }
 
 /// What the slide itself paints behind its objects: a picture, a colour, or a
