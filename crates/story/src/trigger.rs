@@ -471,7 +471,7 @@ mod tests {
         let mut sc = Scope::default();
         sc.shapes.insert(SHAPE_G.into(), object.clone());
         sc.layers.insert(LAYER_G.into(), layer.clone());
-        sc.states.insert(object.id.clone(), vec!["Down".into()]);
+        sc.states.insert(object.id.clone(), vec!["down".into()]);
         sc
     }
 
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(t.unwrap().actions, [TriggerAction::SetState { target_id: o.id.clone(), state: "disabled".into() }]);
         let own = "<shape setStateName=\"Down\" setstateop=\"ass\"><stateLst/></shape>";
         let (t, _) = run(&data("OnEntersSlide", "changeShapeState", "next", own), Owner::Object(o.clone()), &w);
-        assert_eq!(t.unwrap().actions, [TriggerAction::SetState { target_id: o.id.clone(), state: "Down".into() }]);
+        assert_eq!(t.unwrap().actions, [TriggerAction::SetState { target_id: o.id.clone(), state: "down".into() }]);
         // `setStateG` names the object, whoever owns the trigger.
         let other = placed(0.0, 0.0, true, None);
         let by_g = format!("<shape setStateG=\"{SHAPE_G}\" setStateName=\"Normal\" setstateop=\"ass\"><stateLst/></shape>");

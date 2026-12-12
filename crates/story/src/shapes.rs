@@ -1097,7 +1097,9 @@ fn state_faces<'d>(node: Node<'d, 'd>) -> Vec<(String, Node<'d, 'd>)> {
 pub fn state_name(raw: &str) -> String {
     let trimmed = raw.trim();
     let lower = trimmed.to_ascii_lowercase();
-    if is_builtin(&lower) { lower } else { trimmed.chars().take(scormcraft_core::limits::MAX_NAME).collect() }
+    // "down" is not a built-in of the schema, but the player shows it while
+    // the pointer is held, under that exact name.
+    if is_builtin(&lower) || lower == "down" { lower } else { trimmed.chars().take(scormcraft_core::limits::MAX_NAME).collect() }
 }
 
 /// The states other than Normal, with how each differs from Normal, and the
@@ -1557,7 +1559,7 @@ mod tests {
         assert_eq!(state_name("Normal"), "normal");
         assert_eq!(state_name(" Hover "), "hover");
         assert_eq!(state_name("Drop Correct"), "Drop Correct");
-        assert_eq!(state_name("Down"), "Down");
+        assert_eq!(state_name("Down"), "down");
     }
 
     #[test]
