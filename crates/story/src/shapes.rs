@@ -558,9 +558,10 @@ pub(crate) fn color_in_with(c: Node, link: bool) -> Option<String> {
 fn colour(c: Node, link: bool) -> Option<String> {
     let color = c.children().find(|k| k.is_element() && matches!(k.tag_name().name(), "srgbClr" | "schemeClr"))?;
     let val = color.attribute("val")?;
-    let transforms: Vec<Transform> =
-        c.children().filter(|k| k.is_element()).filter_map(|k| Transform::parse(k.tag_name().name(), k.attribute("val")?.trim().parse().ok()?)).collect();
-    let alpha = child(c, "alpha").and_then(|a| num(a, "val")).map_or(1.0, |a| (a / 100_000.0).clamp(0.0, 1.0));
+    // Storyline writes these beside the colour or inside it.
+    let written = || c.children().chain(color.children()).filter(|k| k.is_element());
+    let transforms: Vec<Transform> = written().filter_map(|k| Transform::parse(k.tag_name().name(), k.attribute("val")?.trim().parse().ok()?)).collect();
+    let alpha = written().find(|k| k.tag_name().name() == "alpha").and_then(|a| num(a, "val")).map_or(1.0, |a| (a / 100_000.0).clamp(0.0, 1.0));
     let theme = color.tag_name().name() == "schemeClr";
     if link && theme && transforms.is_empty() && alpha >= 0.999 {
         if let Some(v) = text::color_var(val) {
@@ -1100,6 +1101,12 @@ fn state_picture(sh: &mut Shared, node: Node, face: Node) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 fn image(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
+    // Say what the crop needs before the file is looked for.
+    if let (Some(g), Some(rect)) = (guid(node, "assetG"), child(node, "crop").and_then(|c| child(c, "rect"))) {
+        if let (Some(r), Some(b)) = (num(rect, "r"), num(rect, "b")) {
+            sh.expect_pixels(&g, r, b);
+        }
+    }
     let Some(asset) = guid(node, "assetG").and_then(|g| sh.asset(g)) else {
         sh.notes.count(if node.tag_name().name() == "char" {
             "characters whose picture is not in the Storyline file were skipped"
@@ -1455,6 +1462,17 @@ mod tests {
         assert_eq!(state_name(" Hover "), "hover");
         assert_eq!(state_name("Drop Correct"), "Drop Correct");
         assert_eq!(state_name("Down"), "Down");
+    }
+
+    #[test]
+    fn transparency_written_inside_the_colour_is_kept() {
+        let see_through = |alpha: u32| {
+            let xml = format!(r#"<o><bG><solidFill><clr><srgbClr val="FBFBFB"><alpha val="{alpha}"/></srgbClr></clr></solidFill></bG></o>"#);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            paint(doc.root_element()).fill
+        };
+        assert_eq!(see_through(80_000).as_deref(), Some("rgba(251,251,251,0.8)"));
+        assert_eq!(see_through(0).as_deref(), Some("rgba(251,251,251,0)"));
     }
 
     #[test]

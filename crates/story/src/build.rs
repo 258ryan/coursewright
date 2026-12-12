@@ -125,6 +125,7 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
         slide_names: summary_names(pkg),
         slide_media: Vec::new(),
         stand_ins: HashMap::new(),
+        wanted: HashMap::new(),
         neighbours,
         lightbox_slides: Default::default(),
         layout_budget: crate::ctx::MAX_LAYOUT_COPIES,

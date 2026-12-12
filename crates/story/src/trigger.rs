@@ -454,6 +454,7 @@ mod tests {
             slide_names: HashMap::new(),
             slide_media: Vec::new(),
             stand_ins: HashMap::new(),
+            wanted: HashMap::new(),
             neighbours: HashMap::new(),
             lightbox_slides: Default::default(),
             layout_budget: crate::ctx::MAX_LAYOUT_COPIES,

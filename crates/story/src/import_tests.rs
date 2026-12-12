@@ -397,6 +397,28 @@ fn a_cropped_picture_finds_its_edited_copy_among_the_slides_files() {
 }
 
 #[test]
+fn the_edited_copy_is_the_one_the_crop_fits_not_the_largest() {
+    let png = |w: u32, h: u32, pad: usize| {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        b.extend(w.to_be_bytes());
+        b.extend(h.to_be_bytes());
+        b.resize(b.len() + pad, 0);
+        b
+    };
+    let got = with_files(|f| {
+        replace(f, "story/slides/slide2.xml", "</shapeLst>", r#"<pic g="p2" name="Cropped" assetG="m-lost"><loc l="0" t="0" r="50" b="50"/><crop><rect l="0" t="10" r="200" b="100"/></crop></pic></shapeLst>"#);
+        f.push(("story/slides/_rels/slide2.xml.rels".into(), br#"<Relationships><Relationship Type="media" Target="/story/media/RtallTallTall.png" Id="x"/><Relationship Type="media" Target="/story/media/RwideWideWide.png" Id="y"/></Relationships>"#.to_vec()));
+        f.push(("story/media/RtallTallTall.png".into(), png(90, 200, 900)));
+        f.push(("story/media/RwideWideWide.png".into(), png(200, 120, 0)));
+    })
+    .unwrap();
+    let b = block(slide(&got.course, "Second"), "Cropped");
+    let BlockKind::Image { src, crop, .. } = &b.kind else { panic!("not an image") };
+    assert_eq!(got.assets.iter().find(|a| a.placeholder == src.as_str()).unwrap().bytes, png(200, 120, 0));
+    assert!(crop.is_some(), "the crop applies to the copy");
+}
+
+#[test]
 fn a_slide_that_cannot_be_read_is_skipped() {
     let got = with_files(|f| f.iter_mut().find(|(p, _)| p == "story/slides/slide2.xml").unwrap().1 = b"<sld>".to_vec()).unwrap();
     assert!(got.course.slides().all(|s| s.base.name != "Second"));

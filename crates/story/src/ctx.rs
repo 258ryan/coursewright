@@ -61,6 +61,8 @@ pub struct Shared<'p> {
     pub slide_media: Vec<String>,
     /// Pictures matched to a file of a different size, by library guid.
     pub stand_ins: HashMap<String, String>,
+    /// Pictures' crops, by library id (see [`Shared::expect_pixels`]).
+    pub wanted: HashMap<String, (f64, f64)>,
     /// The slides before and after each slide, by slide guid.
     pub neighbours: HashMap<String, (Option<Id>, Option<Id>)>,
     /// Slides a trigger shows in a lightbox, which the menu leaves out.
@@ -153,9 +155,16 @@ impl<'p> Shared<'p> {
         crate::media::image_size(self.pkg.get(&path)?)
     }
 
+    /// The crop a picture is shown through, as the right and bottom edges in
+    /// its file's pixels: the file must be at least that big.
+    pub fn expect_pixels(&mut self, guid: &str, right: f64, bottom: f64) {
+        self.wanted.insert(guid.to_owned(), (right, bottom));
+    }
+
     /// A picture the author cropped or resized is stored as that edited copy,
-    /// of a different size than the library records. It is the largest file of
-    /// its kind that the slide lists and no library entry claims.
+    /// of a different size than the library records. It is among the files of
+    /// its kind that the slide lists and no library entry claims: the one that
+    /// holds the crop with least to spare, or else the largest.
     fn stand_in(&mut self, guid: &str, item: &MediaItem) -> Option<String> {
         if let Some(p) = self.stand_ins.get(guid) {
             return Some(p.clone());
@@ -165,13 +174,20 @@ impl<'p> Shared<'p> {
         }
         let ext = crate::media::extensions(item);
         let taken: HashSet<&String> = self.stand_ins.values().collect();
-        let best = self
+        let wanted = self.wanted.get(guid).copied();
+        let spare = |p: &String| -> Option<u64> {
+            let (right, bottom) = wanted?;
+            let (w, h) = crate::media::image_size(self.pkg.get(p)?)?;
+            (right <= w + 1.5 && bottom <= h + 1.5).then(|| ((w - right).abs() + (h - bottom).abs()) as u64)
+        };
+        let candidates: Vec<&String> = self
             .slide_media
             .iter()
             .filter(|p| self.files.is_unclaimed(p) && !taken.contains(p))
             .filter(|p| p.rsplit_once('.').is_some_and(|(_, e)| ext.contains(&e.to_ascii_lowercase().as_str())))
-            .max_by_key(|p| self.pkg.len_of(p).unwrap_or(0))?
-            .clone();
+            .collect();
+        let fitting = candidates.iter().filter_map(|p| spare(p).map(|s| (s, *p))).min_by_key(|(s, _)| *s).map(|(_, p)| p);
+        let best = fitting.or_else(|| candidates.iter().copied().max_by_key(|p| self.pkg.len_of(p).unwrap_or(0)))?.clone();
         self.stand_ins.insert(guid.to_owned(), best.clone());
         self.notes.count("pictures were matched to the edited (cropped or resized) copy of their original");
         Some(best)
