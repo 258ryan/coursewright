@@ -18,6 +18,9 @@ pub const FONTS: [&str; 10] = [
     "Inter", "Arial", "Calibri", "Segoe UI", "Verdana", "Tahoma", "Georgia", "Times New Roman", "Trebuchet MS", "Courier New",
 ];
 
+/// The font box's last entry, which opens the Google Fonts picker.
+const MORE_FONTS: &str = "google-fonts";
+
 /// Point sizes offered in the size box.
 pub const SIZES: [u32; 16] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 
@@ -62,6 +65,11 @@ pub fn TextTools() -> Element {
         actions::patch_selected_once(doc, field, move |b| if let Some(s) = actions::text_style_mut(b) { f(s) })
     };
     let fonts = doc.course.read().theme.fonts.clone();
+    let mut ui = use_context::<crate::editor::ui::Ui>();
+    // Fonts the course carries: imported or added from Google.
+    let course_fonts: Vec<String> = doc.course.read().fonts.values().map(|f| f.family.clone())
+        .filter(|f| !FONTS.contains(&f.as_str())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let listed = course_fonts.contains(&style.font_family);
     let theme_fonts = [
         (THEME_FONTS[0], trf!("Theme heading ({font})", font = fonts.heading)),
         (THEME_FONTS[1], trf!("Theme body ({font})", font = fonts.body)),
@@ -75,17 +83,27 @@ pub fn TextTools() -> Element {
                         disabled: off,
                         onchange: move |e: FormEvent| {
                             let family = e.value();
+                            if family == MORE_FONTS {
+                                ui.google_fonts.set(true);
+                                return;
+                            }
                             actions::patch_selected_once(doc, "style.fontFamily", move |b| if let Some(s) = actions::text_style_mut(b) { s.font_family = family.clone() })
                         },
                         // The theme's fonts, which the text follows when the theme changes.
                         for (var, name) in theme_fonts.iter() {
                             option { key: "{var}", value: "{var}", selected: style.font_family == *var, "{name}" }
                         }
-                        if !FONTS.contains(&style.font_family.as_str()) && !THEME_FONTS.contains(&style.font_family.as_str()) {
+                        if !listed && !FONTS.contains(&style.font_family.as_str()) && !THEME_FONTS.contains(&style.font_family.as_str()) {
                             option { value: "{style.font_family}", selected: true, "{style.font_family}" }
+                        }
+                        for f in course_fonts.iter() {
+                            option { key: "{f}", value: "{f}", selected: style.font_family == *f, style: "font-family:'{f}'", "{f}" }
                         }
                         for f in FONTS {
                             option { key: "{f}", value: f, selected: style.font_family == f, style: "font-family:'{f}'", "{f}" }
+                        }
+                        if crate::editor::google_fonts::AVAILABLE {
+                            option { value: MORE_FONTS, {tr("More from Google Fonts…")} }
                         }
                     }
                     select {

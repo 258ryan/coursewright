@@ -7,7 +7,7 @@ use scormcraft_core::{Color, MediaSrc};
 
 use super::home::ArrangeGroup;
 use super::{Big, BigUpload, ColorPick, Group, NumberBox, Stack};
-use crate::editor::actions;
+use crate::editor::{actions, alpha};
 use crate::editor::ui::Ui;
 use crate::editor::Doc;
 use crate::i18n::{mark, tr};
@@ -27,6 +27,9 @@ pub fn FormatTab() -> Element {
     let border = b.base.border.clone().unwrap_or_default();
     let is_picture = matches!(b.kind, BlockKind::Image { .. });
     let pane = (ui.format_pane)();
+    let theme = doc.course.read().theme.colors.clone();
+    let (fill_theme, line_theme) = (theme.clone(), theme.clone());
+    let see_through = alpha::transparency(&fill, &theme);
     rsx! {
         if is_picture {
             Group { label: mark("Adjust"),
@@ -35,7 +38,7 @@ pub fn FormatTab() -> Element {
         }
         Group { label: mark("Styles"),
             Stack {
-                ColorPick { icon: "fill", label: tr("Fill"), value: fill,
+                ColorPick { icon: "fill", label: tr("Fill"), value: fill.clone(),
                     on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "fill", move |x| x.base.fill = Some(c.clone())) } }
                 ColorPick { icon: "border", label: tr("Outline"), value: border.color.to_string(),
                     on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "border.color", move |x| x.base.border.get_or_insert_with(Default::default).color = c.clone()) } }
@@ -45,6 +48,16 @@ pub fn FormatTab() -> Element {
                     on_change: move |v: f64| actions::patch_selected(doc, "border.width", move |x| x.base.border.get_or_insert_with(Default::default).width = v.clamp(0.0, MAX_BORDER_WIDTH)) }
                 NumberBox { label: tr("Corners"), unit: "px", value: border.radius,
                     on_change: move |v: f64| actions::patch_selected(doc, "border.radius", move |x| x.base.border.get_or_insert_with(Default::default).radius = v.clamp(0.0, MAX_BORDER_RADIUS)) }
+                NumberBox { label: tr("Fill transparency"), unit: "%", value: see_through,
+                    on_change: move |v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&fill, v, &fill_theme)) { actions::patch_selected(doc, "fill", move |x| x.base.fill = Some(c.clone())) } }
+                NumberBox { label: tr("Outline transparency"), unit: "%", value: alpha::transparency(border.color.as_str(), &line_theme),
+                    on_change: move |v: f64| {
+                        let theme = theme.clone();
+                        actions::patch_selected(doc, "border.color", move |x| {
+                            let b = x.base.border.get_or_insert_with(Default::default);
+                            if let Ok(c) = Color::try_from(alpha::with_transparency(b.color.as_str(), v, &theme)) { b.color = c; }
+                        })
+                    } }
                 NumberBox { label: tr("Opacity"), unit: "%", value: b.base.opacity * 100.0,
                     on_change: move |v: f64| actions::patch_selected(doc, "opacity", move |x| x.base.opacity = (v / 100.0).clamp(0.0, 1.0)) }
             }

@@ -100,7 +100,7 @@ pub(super) fn ColorField(label: String, value: Option<Color>, on_change: EventHa
     let mut text = use_signal(|| color_view(value.as_ref(), &theme.colors).0);
     let is_name = theme_name.as_deref() == Some(text().as_str());
     let valid = text().is_empty() || is_name || Color::try_from(text().as_str()).is_ok();
-    let hex = color_view(value.as_ref(), &theme.colors).1;
+    let hex = value.as_ref().and_then(|c| crate::editor::alpha::split(c.as_str(), &theme.colors)).map_or_else(|| "#000000".into(), |(hex, _)| hex);
     rsx! {
         label { class: "studio-field",
             span { "{label}" }
@@ -109,9 +109,13 @@ pub(super) fn ColorField(label: String, value: Option<Color>, on_change: EventHa
                     r#type: "color",
                     value: "{hex}",
                     "aria-label": trf!("{label} picker", label = label),
-                    oninput: move |e| {
-                        text.set(e.value());
-                        on_change.call(Color::try_from(e.value()).ok());
+                    oninput: {
+                        let (old, colors) = (value.as_ref().map(ToString::to_string).unwrap_or_default(), theme.colors.clone());
+                        move |e: FormEvent| {
+                            let picked = crate::editor::alpha::keep(&old, &e.value(), &colors);
+                            text.set(picked.clone());
+                            on_change.call(Color::try_from(picked).ok());
+                        }
                     },
                     onchange: move |_| on_done.call(()),
                 }

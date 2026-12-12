@@ -294,7 +294,8 @@ pub fn NumberBox(label: String, value: f64, on_change: EventHandler<f64>, step: 
 #[component]
 pub fn ColorPick(icon: String, label: String, value: String, on_pick: EventHandler<String>, disabled: Option<bool>) -> Element {
     let doc = use_context::<Doc>();
-    let hex = if value.len() == 7 && value.starts_with('#') { value.clone() } else { "#000000".into() };
+    let theme = doc.course.read().theme.colors.clone();
+    let hex = crate::editor::alpha::split(&value, &theme).map_or_else(|| "#000000".into(), |(hex, _)| hex);
     rsx! {
         label { class: if disabled.unwrap_or(false) { "ribbon-small ribbon-color disabled" } else { "ribbon-small ribbon-color" }, title: "{label}",
             Icon { name: icon }
@@ -304,7 +305,7 @@ pub fn ColorPick(icon: String, label: String, value: String, on_pick: EventHandl
                 "aria-label": "{label}",
                 disabled: disabled.unwrap_or(false),
                 value: "{hex}",
-                oninput: move |e| on_pick.call(e.value()),
+                oninput: move |e| on_pick.call(crate::editor::alpha::keep(&value, &e.value(), &theme)),
                 onchange: move |_| doc.seal(),
             }
         }

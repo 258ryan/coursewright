@@ -64,6 +64,8 @@ pub struct Ui {
     pub variables_dialog: Signal<bool>,
     /// Help > About SCORMCraft is open.
     pub about_dialog: Signal<bool>,
+    /// The Google Fonts picker is open.
+    pub google_fonts: Signal<bool>,
     pub notes: Signal<bool>,
     pub timeline: Signal<bool>,
     pub zoom: Signal<Zoom>,
@@ -139,6 +141,7 @@ impl Ui {
             trigger_editor: Signal::new(None),
             variables_dialog: Signal::new(false),
             about_dialog: Signal::new(false),
+            google_fonts: Signal::new(false),
             notes: Signal::new(true),
             timeline: Signal::new(false),
             zoom: Signal::new(Zoom::Fit),

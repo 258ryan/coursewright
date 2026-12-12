@@ -5824,6 +5824,7 @@ dependencies = [
  "base64 0.22.1",
  "dioxus",
  "dioxus-ssr",
+ "futures-channel",
  "futures-util",
  "gloo-net 0.7.0",
  "gloo-timers 0.4.0",

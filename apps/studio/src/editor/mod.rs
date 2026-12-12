@@ -19,6 +19,7 @@ mod phone_view;
 pub(crate) mod popout;
 mod about;
 mod actions;
+mod alpha;
 mod animation_pane;
 mod backstage;
 mod canvas;
@@ -27,6 +28,7 @@ mod designs;
 mod dialog;
 mod effects;
 mod flow;
+mod google_fonts;
 mod icons;
 mod inspector;
 mod layers;
@@ -408,6 +410,9 @@ fn Workspace(tenant: Id, course: Arc<Course>, revision: u64) -> Element {
             triggers::TriggerOverlays {}
             if (ui.about_dialog)() {
                 about::AboutDialog {}
+            }
+            if (ui.google_fonts)() {
+                google_fonts::GoogleFontsDialog {}
             }
         }
     }

@@ -9,7 +9,7 @@ use scormcraft_core::schema::{VideoProvider,
 use scormcraft_core::{Color, Id, MediaSrc};
 use scormcraft_edit::{find_block, locate, Op};
 
-use super::super::Doc;
+use super::super::{alpha, Doc};
 use crate::i18n::{mark, tr};
 use super::asset_picker::AssetPicker;
 use super::fields::{set_text, Check, ColorField, NumberField, TextField};
@@ -131,6 +131,11 @@ fn FillSection(block: Block) -> Element {
     let doc = use_context::<Doc>();
     let done = move |_| doc.seal();
     let border = block.base.border.clone();
+    let theme = doc.course.read().theme.colors.clone();
+    let fill = block.base.fill.clone().or_else(|| block.kind.default_fill()).map(|c| c.to_string()).unwrap_or_default();
+    let line = border.as_ref().map(|x| x.color.to_string()).unwrap_or_default();
+    let (fill_theme, line_theme) = (theme.clone(), theme.clone());
+    let (old_fill, old_line) = (fill.clone(), line.clone());
     rsx! {
         section { class: "studio-section",
             h3 { {tr("Fill and border")} }
@@ -141,6 +146,16 @@ fn FillSection(block: Block) -> Element {
                 on_done: done,
             }
             div { class: "studio-grid",
+                NumberField { label: tr("Fill transparency %"), value: alpha::transparency(&fill, &theme), on_done: done,
+                    on_change: setter(doc, &block, "fill", move |x, v: f64| x.base.fill = Color::try_from(alpha::with_transparency(&old_fill, v, &fill_theme)).ok()) }
+                if border.is_some() {
+                    NumberField { label: tr("Border transparency %"), value: alpha::transparency(&line, &theme), on_done: done,
+                        on_change: setter(doc, &block, "border.color", move |x, v: f64| {
+                            if let (Some(b), Ok(c)) = (x.base.border.as_mut(), Color::try_from(alpha::with_transparency(&old_line, v, &line_theme))) {
+                                b.color = c;
+                            }
+                        }) }
+                }
                 NumberField { label: tr("Border"), value: border.as_ref().map(|x| x.width).unwrap_or(0.0), on_done: done,
                     on_change: setter(doc, &block, "border.width", |x, v: f64| x.base.border.get_or_insert_with(Default::default).width = v.clamp(0.0, MAX_BORDER_WIDTH)) }
                 NumberField { label: tr("Radius"), value: border.as_ref().map(|x| x.radius).unwrap_or(0.0), on_done: done,

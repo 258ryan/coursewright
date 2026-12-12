@@ -51,6 +51,9 @@ scormcraft-story = { version = "0.2.1", path = "../../crates/story", optional = 
 # Off the web (the Mac app, native tests): recordings are decoded in Rust.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 base64 = "0.22.1"
+# Google Fonts are downloaded into the course.
+futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+ureq = { version = "3.5.0", default-features = false, features = ["rustls"] }
 symphonia = { version = "0.5.4", default-features = false, features = ["mp3", "wav", "pcm", "ogg", "vorbis", "flac", "isomp4", "aac"] }
 
 [dev-dependencies]
