@@ -117,14 +117,28 @@ impl Lms {
         }
     }
 
-    /// A question was answered and graded. An xAPI LRS is told; SCORM
-    /// keeps no per-question record here.
-    pub fn answered(&self, question: &scormcraft_core::schema::Question, answer: &scormcraft_player::Answer, grade: &scormcraft_player::Grade, attempts: u32) {
+    /// A question was answered and graded: record it. `text` resolves the
+    /// course's localized strings.
+    pub fn answered(&self, question: &scormcraft_core::schema::Question, answer: &scormcraft_player::Answer, grade: &scormcraft_player::Grade, attempts: u32, text: &dyn Fn(&scormcraft_core::schema::LocalizedString) -> String) {
         if self.finished.get() {
             return;
         }
-        if let Backend::Xapi(link) = &self.backend {
-            link.answered(question, answer, grade, attempts);
+        match &self.backend {
+            Backend::Scorm { api, .. } => {
+                let [_, _, get, set, commit] = lms::api_calls(*api);
+                // An LMS that keeps no interactions has no count to give.
+                let Some(n) = self.call(get, &["cmi.interactions._count"]).and_then(|n| if n.is_empty() { Some(0) } else { n.parse().ok() }) else { return };
+                let now = String::from(js_sys::Date::new_0().to_iso_string());
+                // 2004 takes at most two decimals of a second.
+                let now = format!("{}Z", now.get(..19).unwrap_or(&now));
+                for (element, value) in lms::interaction_values(*api, n, question, answer, grade, text, &now) {
+                    if self.call(set, &[&element, &value]).as_deref() != Some("true") {
+                        web_sys::console::warn_1(&format!("scormcraft: the LMS did not accept {element}").into());
+                    }
+                }
+                self.call(commit, &[""]);
+            }
+            Backend::Xapi(link) => link.answered(question, answer, grade, attempts),
         }
     }
 

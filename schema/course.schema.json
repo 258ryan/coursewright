@@ -4423,6 +4423,49 @@
             "zones"
           ],
           "type": "object"
+        },
+        {
+          "description": "A number from `min` to `max`, both allowed; equal for one exact answer.",
+          "properties": {
+            "max": {
+              "format": "double",
+              "type": "number"
+            },
+            "min": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "const": "numeric",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "min",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Items to put in order. They are listed here in the right one; the\nplayer shows them mixed up.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/SequenceItem"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "sequence",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
         }
       ],
       "properties": {
@@ -5040,15 +5083,39 @@
       ],
       "type": "string"
     },
-    "SetOperator": {
-      "enum": [
-        "set",
-        "add",
-        "subtract",
-        "multiply",
-        "toggle"
+    "SequenceItem": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/Localized"
+        }
+      },
+      "required": [
+        "id",
+        "label"
       ],
-      "type": "string"
+      "type": "object"
+    },
+    "SetOperator": {
+      "oneOf": [
+        {
+          "enum": [
+            "set",
+            "add",
+            "subtract",
+            "multiply",
+            "toggle"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "divide",
+          "description": "Dividing by zero leaves the variable as it was.",
+          "type": "string"
+        }
+      ]
     },
     "Shadow": {
       "properties": {
@@ -6978,6 +7045,23 @@
             },
             "type": {
               "const": "pauseMedia",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "objectId"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Stop video or audio and go back to its start.",
+          "properties": {
+            "objectId": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "stopMedia",
               "type": "string"
             }
           },

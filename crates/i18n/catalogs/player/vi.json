@@ -24,6 +24,8 @@
   "Link": "Liên kết",
   "Locked": "Đã khóa",
   "Menu": "Menu",
+  "Move {item} down": "Chuyển {item} xuống",
+  "Move {item} up": "Chuyển {item} lên",
   "Mute": "Tắt tiếng",
   "Navigation is locked for now.": "Hiện thời không thể điều hướng.",
   "Next": "Tiếp theo",

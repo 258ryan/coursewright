@@ -134,7 +134,7 @@ fn action_dead(action: &TriggerAction, r: &Removed) -> bool {
         | TriggerAction::ToggleLayer { layer_id } => r.layers.contains(layer_id),
         TriggerAction::OpenLightbox { slide_id } => r.slides.contains(slide_id),
         TriggerAction::MoveAlongPath { path_id } => r.paths.contains(path_id),
-        TriggerAction::PlayMedia { object_id } | TriggerAction::PauseMedia { object_id } => r.blocks.contains(object_id),
+        TriggerAction::PlayMedia { object_id } | TriggerAction::PauseMedia { object_id } | TriggerAction::StopMedia { object_id } => r.blocks.contains(object_id),
         TriggerAction::AddClass { target_id, .. } | TriggerAction::SetState { target_id, .. } => {
             r.blocks.contains(target_id)
         }

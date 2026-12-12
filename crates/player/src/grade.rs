@@ -62,6 +62,16 @@ pub fn grade_question(q: &Question, answer: &Answer) -> Result<Grade, GradeError
         }
         (QuestionKind::Matching { pairs }, Answer::Pairs(chosen)) => grade_matching(&marks, pairs, chosen),
         (QuestionKind::DragDrop { items, zones }, Answer::Placement(placed)) => grade_drag_drop(&marks, items, zones, placed),
+        (QuestionKind::Numeric { min, max }, Answer::Text(text)) => match text.trim().parse::<f64>() {
+            Ok(n) if n.is_finite() => Ok(marks.all_or_nothing(n >= *min && n <= *max, None)),
+            _ => Err(GradeError::Incomplete),
+        },
+        (QuestionKind::Sequence { items }, Answer::Choices(order)) => {
+            if order.len() != items.len() {
+                return Err(GradeError::Incomplete);
+            }
+            Ok(marks.all_or_nothing(order.iter().eq(items.iter().map(|i| &i.id)), None))
+        }
         _ => Err(GradeError::WrongShape),
     }
 }

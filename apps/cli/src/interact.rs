@@ -38,7 +38,7 @@ pub fn tools() -> Vec<Value> {
                 "{\"type\":\"keyPress\",\"key\":\"Enter\"}, {\"type\":\"quizPass\"}, {\"type\":\"quizFail\"}.\n",
                 "actions (one or more): {\"type\":\"goToSlide\",\"slideId\"}, {\"type\":\"nextSlide\"}, {\"type\":\"prevSlide\"}, {\"type\":\"showLayer\",\"layerId\"}, ",
                 "{\"type\":\"hideLayer\",\"layerId\"}, {\"type\":\"toggleLayer\",\"layerId\"}, {\"type\":\"setVariable\",\"variableId\",\"value\",\"operator\":\"set|add|subtract|multiply|toggle\"}, ",
-                "{\"type\":\"setState\",\"targetId\",\"state\"}, {\"type\":\"playMedia\",\"objectId\"}, {\"type\":\"pauseMedia\",\"objectId\"}, {\"type\":\"showFeedback\",\"message\":{\"en\":\"…\"},\"style\":\"success|error|info\"}, ",
+                "{\"type\":\"setState\",\"targetId\",\"state\"}, {\"type\":\"playMedia\",\"objectId\"}, {\"type\":\"pauseMedia\",\"objectId\"}, {\"type\":\"stopMedia\",\"objectId\"}, {\"type\":\"showFeedback\",\"message\":{\"en\":\"…\"},\"style\":\"success|error|info\"}, ",
                 "{\"type\":\"submitResults\"}, {\"type\":\"lockNavigation\"}, {\"type\":\"unlockNavigation\"}, {\"type\":\"exitCourse\"}.\n",
                 "conditions (optional, all must hold unless logicOperator says or): {\"variableId\",\"operator\":\"==|!=|>|<|>=|<=\",\"value\"}."
             ),

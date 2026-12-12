@@ -1236,6 +1236,7 @@ fn check_action_refs(at: &str, action: &TriggerAction, course: &CourseIds, local
         }
         TriggerAction::PlayMedia { object_id }
         | TriggerAction::PauseMedia { object_id }
+        | TriggerAction::StopMedia { object_id }
         | TriggerAction::AddClass { target_id: object_id, .. } => check_local_block(at, object_id, local, v),
         TriggerAction::SetState { target_id, state } => match local.blocks.get(target_id) {
             None => missing(v, at, "block on this slide", target_id),

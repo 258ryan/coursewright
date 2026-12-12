@@ -340,6 +340,11 @@ pub fn interaction(q: &Question, lang: &str, text: &dyn Fn(&LocalizedString) -> 
             d["target"] = pairs.iter().map(|p| part(p.id.as_str(), text(&p.matches))).collect();
             ("matching", vec![pairs.iter().map(|p| format!("{0}[.]{0}", p.id)).collect::<Vec<_>>().join("[,]")])
         }
+        QuestionKind::Numeric { min, max } => ("numeric", vec![format!("{min}[:]{max}")]),
+        QuestionKind::Sequence { items } => {
+            d["choices"] = items.iter().map(|i| part(i.id.as_str(), text(&i.label))).collect();
+            ("sequencing", vec![items.iter().map(|i| i.id.to_string()).collect::<Vec<_>>().join("[,]")])
+        }
         QuestionKind::DragDrop { items, zones } => {
             d["source"] = items.iter().map(|i| part(i.id.as_str(), text(&i.label))).collect();
             d["target"] = zones.iter().map(|z| part(&z.id, text(&z.label))).collect();

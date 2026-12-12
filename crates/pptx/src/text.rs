@@ -543,6 +543,12 @@ fn span_html(s: &Span, base: &RProps, k: f64, base_px: f64) -> String {
     if let Some(c) = s.props.highlight {
         css.push(format!("background-color:{}", c.css()));
     }
+    // The block takes its first run's font; a run in another one says so.
+    if s.props.font != base.font {
+        if let Some(f) = &s.props.font {
+            css.push(format!("font-family:{}", clean_family(f)));
+        }
+    }
     let spacing = s.props.spacing.unwrap_or(0.0) * k;
     if (spacing - base.spacing.unwrap_or(0.0) * k).abs() > 0.05 && (0.0..1000.0).contains(&spacing) {
         css.push(format!("letter-spacing:{spacing:.2}px"));

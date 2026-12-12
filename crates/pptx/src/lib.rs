@@ -165,7 +165,7 @@ pub fn import_limited(bytes: &[u8], max_expanded: u64) -> Result<Imported, Impor
     if let Some(a) = props.author.as_deref().map(|a| clip(a, 255)).filter(|a| !a.trim().is_empty()) {
         meta["author"] = json!(a);
     }
-    let course = json!({
+    let mut course = json!({
         "id": Id::new().to_string(),
         "metadata": meta,
         "stageSize": { "width": geom::STAGE_WIDTH as u32, "height": stage_height as u32 },
@@ -174,6 +174,13 @@ pub fn import_limited(bytes: &[u8], max_expanded: u64) -> Result<Imported, Impor
         "variables": deck.variables,
     });
 
+    let fonts = scormcraft_fonts::attach(&course, false, |file, bytes| deck.assets.intern_bytes(&format!("scormcraft-fonts/{file}"), file, bytes));
+    if !fonts.fonts.is_empty() {
+        course["fonts"] = serde_json::Value::Object(fonts.fonts);
+    }
+    for note in fonts.notes {
+        deck.notes.add(note);
+    }
     let Deck { assets, notes: deck_notes, .. } = deck;
     let mut all_notes = notes.into_vec();
     all_notes.extend(deck_notes.into_vec());

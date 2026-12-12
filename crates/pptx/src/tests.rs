@@ -229,8 +229,8 @@ fn preset_shapes_keep_fill_line_and_theme_colours() {
 fn arrows_turn_and_unknown_presets_are_approximated_with_a_note() {
     let up = shape(2, "Up", "upArrow", IN, IN, IN, 2 * IN, &solid("FF0000"));
     let left = shape(3, "Left", "leftArrow", 0, 0, IN, IN, &solid("FF0000"));
-    let hex = shape(4, "Hex", "hexagon", 0, 0, IN, IN, &solid("FF0000"));
-    let got = run(&one(&format!("{up}{left}{hex}")));
+    let cloud = shape(4, "Cloud", "cloud", 0, 0, IN, IN, &solid("FF0000"));
+    let got = run(&one(&format!("{up}{left}{cloud}")));
     let bl = blocks(&got.course, 0);
     // An up arrow is a right arrow turned 270 degrees in a box of swapped sides.
     assert!(matches!(bl[0].kind, BlockKind::Shape { shape: ShapeKind::Arrow, .. }));
@@ -240,7 +240,26 @@ fn arrows_turn_and_unknown_presets_are_approximated_with_a_note() {
     close(bl[0].base.position.x + bl[0].base.size.width / 2.0, 96.0 + 48.0);
     assert!(bl[1].base.flip_h);
     assert!(matches!(bl[2].kind, BlockKind::Shape { shape: ShapeKind::Rectangle, .. }));
-    assert!(notes_have(&got, "\"hexagon\" shape was drawn as a rectangle"), "{:?}", got.notes);
+    assert!(notes_have(&got, "\"cloud\" shape was drawn as a rectangle"), "{:?}", got.notes);
+}
+
+#[test]
+fn dashed_and_arrowed_lines_are_drawn_as_vectors() {
+    let line = format!(
+        "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"L\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{IN}\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:ln w=\"38100\">{}<a:prstDash val=\"dash\"/><a:tailEnd type=\"triangle\"/></a:ln></p:spPr></p:cxnSp>",
+        solid("FF0000")
+    );
+    let got = run(&one(&line));
+    let BlockKind::Svg { markup: Some(svg), .. } = &blocks(&got.course, 0)[0].kind else { panic!("not a vector") };
+    assert!(svg.contains("stroke-dasharray") && svg.matches("<polygon").count() == 1, "{svg}");
+    assert!(!notes_have(&got, "arrowheads"), "{:?}", got.notes);
+}
+
+#[test]
+fn chevrons_keep_their_outline() {
+    let got = run(&one(&shape(2, "Step", "chevron", 0, 0, 2 * IN, IN, &solid("FF0000"))));
+    let BlockKind::Svg { markup: Some(svg), .. } = &blocks(&got.course, 0)[0].kind else { panic!("not a vector: {:?}", got.notes) };
+    assert!(svg.contains("points=\"0.0,0.0 144.0,0.0 192.0,48.0 144.0,96.0 0.0,96.0 48.0,48.0\""), "{svg}");
 }
 
 #[test]
@@ -248,7 +267,7 @@ fn lines_and_connectors_are_rotated_bars() {
     let line = |id: u32, cx: i64, cy: i64, w: i64, extra: &str| {
         format!(
             "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"{id}\" name=\"L{id}\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm {extra}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom>\
-             <a:ln w=\"{w}\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:tailEnd type=\"triangle\"/></a:ln></p:spPr></p:cxnSp>"
+             <a:ln w=\"{w}\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>"
         )
     };
     let got = run(&one(&format!("{}{}{}", line(2, IN, 0, 38100, ""), line(3, IN, IN, 9525, ""), line(4, IN, IN, 9525, "flipV=\"1\""))));
@@ -261,7 +280,6 @@ fn lines_and_connectors_are_rotated_bars() {
     close(bl[1].base.size.width, 96.0 * 2f64.sqrt());
     close(bl[1].base.rotation, 45.0);
     close(bl[2].base.rotation, 315.0);
-    assert!(notes_have(&got, "arrowheads"));
 }
 
 #[test]
@@ -418,6 +436,19 @@ fn media_pic(kind: &str, rid: &str, poster: &str) -> String {
         "<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"M\"/><p:cNvPicPr/><p:nvPr><a:{kind} r:link=\"{rid}\"/></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed=\"{poster}\"/></p:blipFill>\
          <p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{IN}\" cy=\"{IN}\"/></a:xfrm></p:spPr></p:pic>"
     )
+}
+
+#[test]
+fn recorded_narration_becomes_the_slides_voiceover() {
+    let mut s = SlideSpec::shapes(&media_pic("audioFile", "rId2", "rId5")).rel("rId2", "audio", "../media/talk.m4a").rel("rId5", "image", "../media/a.png");
+    // `media_pic`'s shape id.
+    let spid = media_pic("audioFile", "rId2", "rId5").split("cNvPr id=\"").nth(1).and_then(|t| t.split('"').next()).unwrap().to_owned();
+    s.after = format!("<p:timing><p:tnLst><p:par><p:cTn nodeType=\"tmRoot\"><p:childTnLst><p:audio isNarration=\"1\"><p:cMediaNode><p:cTn id=\"9\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>");
+    let got = run(&DeckSpec::new(vec![s]).file("ppt/media/talk.m4a", b"m4a").file("ppt/media/a.png", PNG));
+    assert!(blocks(&got.course, 0).is_empty(), "no speaker icon on the slide");
+    let course = serde_json::to_value(&got.course).unwrap();
+    let audio = &course["scenes"][0]["slides"][0]["audio"];
+    assert!(audio["src"].to_string().contains("talk.m4a"), "{audio}");
 }
 
 #[test]

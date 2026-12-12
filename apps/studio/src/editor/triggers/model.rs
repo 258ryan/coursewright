@@ -243,6 +243,7 @@ fn op_name(op: scormcraft_core::schema::SetOperator) -> &'static str {
         Add => tr("Add"),
         Subtract => tr("Subtract"),
         Multiply => tr("Multiply"),
+        Divide => tr("Divide"),
         Toggle => tr("Toggle"),
     }
 }

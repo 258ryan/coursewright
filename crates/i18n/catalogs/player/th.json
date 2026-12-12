@@ -24,6 +24,8 @@
   "Link": "ลิงก์",
   "Locked": "ล็อก",
   "Menu": "เมนู",
+  "Move {item} down": "ย้าย {item} ลง",
+  "Move {item} up": "ย้าย {item} ขึ้น",
   "Mute": "ปิดเสียง",
   "Navigation is locked for now.": "ขณะนี้การนำทางถูกล็อกอยู่",
   "Next": "ถัดไป",

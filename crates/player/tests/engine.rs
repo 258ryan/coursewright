@@ -178,6 +178,47 @@ fn navigation_loops_between_slides_terminate() {
 }
 
 #[test]
+fn stop_media_and_divide() {
+    let on_click = |n: u32, action: serde_json::Value| json!({ "id": id(n + 100), "name": "t", "event": { "type": "click", "targetId": id(n) }, "actions": [action] });
+    let c = course(
+        vec![slide(10, json!({
+            "blocks": [button(20), button(21), button(22)],
+            "triggers": [
+                on_click(20, json!({ "type": "stopMedia", "objectId": id(20) })),
+                on_click(21, json!({ "type": "setVariable", "variableId": id(30), "value": 4, "operator": "divide" })),
+                on_click(22, json!({ "type": "setVariable", "variableId": id(30), "value": 0, "operator": "divide" }))] }))],
+        json!({ "variables": [{ "id": id(30), "name": "n", "type": "number", "defaultValue": 10 }] }),
+    );
+    let mut p = Player::new(c, 1);
+    p.handle(Input::Start);
+    assert!(p.handle(Input::Click { block_id: iid(20) }).contains(&Effect::StopMedia { block_id: iid(20) }));
+    let changed = |fx: &[Effect]| fx.iter().find_map(|e| match e { Effect::VariableChanged { value, .. } => Some(value.clone()), _ => None });
+    assert_eq!(changed(&p.handle(Input::Click { block_id: iid(21) })), Some(ScalarValue::Number(2.5)));
+    assert_eq!(changed(&p.handle(Input::Click { block_id: iid(22) })), None, "dividing by zero changes nothing");
+}
+
+#[test]
+fn numeric_and_ordering_questions_grade() {
+    let quiz = |n: u32, q: serde_json::Value| json!({ "id": id(n), "name": "Q", "type": "quiz", "question": q });
+    let c = course(
+        vec![
+            quiz(10, json!({ "id": id(110), "type": "numeric", "prompt": { "en": "?" }, "min": 9.8, "max": 9.82 })),
+            quiz(11, json!({ "id": id(111), "type": "sequence", "prompt": { "en": "?" },
+                "items": [{ "id": id(1), "label": { "en": "Pull" } }, { "id": id(2), "label": { "en": "Aim" } }] })),
+        ],
+        json!({ "navigation": { "mode": "free" } }),
+    );
+    let mut p = Player::new(c, 1);
+    p.handle(Input::Start);
+    let correct = |fx: &[Effect]| fx.iter().find_map(|e| match e { Effect::Graded { grade, .. } => Some(grade.correct), _ => None });
+    let typed = p.handle(Input::Submit { id: iid(110), answer: Answer::Text("about ten".into()) });
+    assert_eq!(correct(&typed), None, "words are not an answer");
+    assert_eq!(correct(&p.handle(Input::Submit { id: iid(110), answer: Answer::Text(" 9.81 ".into()) })), Some(true));
+    p.handle(Input::Next);
+    assert_eq!(correct(&p.handle(Input::Submit { id: iid(111), answer: Answer::Choices(vec![iid(2), iid(1)]) })), Some(false));
+}
+
+#[test]
 fn quiz_attempts_score_and_pass() {
     let quiz = |n: u32| {
         json!({ "id": id(n), "name": "Q", "type": "quiz", "question": {

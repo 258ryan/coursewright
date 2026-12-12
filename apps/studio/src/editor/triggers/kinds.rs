@@ -38,6 +38,7 @@ pub enum ActionKind {
     ToggleLayer,
     PlayMedia,
     PauseMedia,
+    StopMedia,
     PlayAudio,
     PauseTimeline,
     ResumeTimeline,
@@ -60,7 +61,7 @@ use ActionKind as A;
 pub const ACTION_GROUPS: [(&str, &[ActionKind]); 7] = [
     (mark("Navigation"), &[A::NextSlide, A::PrevSlide, A::GoToSlide, A::GoToScene, A::OpenLightbox, A::LockNavigation, A::UnlockNavigation, A::RestartCourse, A::ExitCourse]),
     (mark("Layers"), &[A::ShowLayer, A::HideLayer, A::ToggleLayer]),
-    (mark("Media"), &[A::PlayMedia, A::PauseMedia, A::PlayAudio]),
+    (mark("Media"), &[A::PlayMedia, A::PauseMedia, A::StopMedia, A::PlayAudio]),
     (mark("Timeline"), &[A::PauseTimeline, A::ResumeTimeline, A::RestartTimeline]),
     (mark("Variables"), &[A::SetVariable]),
     (mark("Quiz"), &[A::SubmitResults]),
@@ -82,6 +83,7 @@ impl ActionKind {
             A::ToggleLayer => ("toggle-layer", mark("Toggle layer")),
             A::PlayMedia => ("play-media", mark("Play media")),
             A::PauseMedia => ("pause-media", mark("Pause media")),
+            A::StopMedia => ("stop-media", mark("Stop media")),
             A::PlayAudio => ("play-audio", mark("Play a sound")),
             A::PauseTimeline => ("pause-timeline", mark("Pause timeline")),
             A::ResumeTimeline => ("resume-timeline", mark("Resume timeline")),
@@ -116,6 +118,7 @@ impl ActionKind {
             TriggerAction::ToggleLayer { .. } => A::ToggleLayer,
             TriggerAction::PlayMedia { .. } => A::PlayMedia,
             TriggerAction::PauseMedia { .. } => A::PauseMedia,
+            TriggerAction::StopMedia { .. } => A::StopMedia,
             TriggerAction::PlayAudio { .. } => A::PlayAudio,
             TriggerAction::PauseTimeline => A::PauseTimeline,
             TriggerAction::ResumeTimeline => A::ResumeTimeline,
@@ -158,6 +161,7 @@ impl ActionKind {
             A::ToggleLayer => TriggerAction::ToggleLayer { layer_id: layer_id() },
             A::PlayMedia => TriggerAction::PlayMedia { object_id: media_id() },
             A::PauseMedia => TriggerAction::PauseMedia { object_id: media_id() },
+            A::StopMedia => TriggerAction::StopMedia { object_id: media_id() },
             A::PlayAudio => TriggerAction::PlayAudio { src: MediaSrc::try_from(NO_AUDIO).expect("placeholder is a valid path") },
             A::PauseTimeline => TriggerAction::PauseTimeline,
             A::ResumeTimeline => TriggerAction::ResumeTimeline,
@@ -207,7 +211,7 @@ pub fn set_value_for(kind: VariableType, op: SetOperator, current: &ScalarValue)
 /// player ignores the others.
 pub fn operators_for(kind: VariableType) -> &'static [SetOperator] {
     match kind {
-        VariableType::Number => &[SetOperator::Set, SetOperator::Add, SetOperator::Subtract, SetOperator::Multiply],
+        VariableType::Number => &[SetOperator::Set, SetOperator::Add, SetOperator::Subtract, SetOperator::Multiply, SetOperator::Divide],
         VariableType::Boolean => &[SetOperator::Set, SetOperator::Toggle],
         VariableType::String => &[SetOperator::Set, SetOperator::Add],
     }
@@ -358,7 +362,7 @@ mod tests {
     #[test]
     fn every_kind_has_a_unique_key_that_round_trips() {
         let actions: Vec<_> = ACTION_GROUPS.iter().flat_map(|(_, k)| k.iter().copied()).collect();
-        assert_eq!(actions.len(), 25);
+        assert_eq!(actions.len(), 26);
         for k in &actions {
             assert_eq!(ActionKind::from_key(k.info().0), Some(*k));
         }

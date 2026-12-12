@@ -1,6 +1,7 @@
 //! The Mac app's side of the voiceover: recordings decoded in Rust
 //! (symphonia), played by the window (the player's native audio element).
 
+use super::{wav, TAKE_RATE};
 use std::io::Cursor;
 
 use symphonia::core::audio::SampleBuffer;
@@ -21,7 +22,7 @@ pub async fn decode(bytes: &[u8]) -> Result<Peaks, String> {
 }
 
 /// The loudest channel at each moment, and the sample rate.
-fn samples(bytes: Vec<u8>) -> Result<(Vec<f32>, u32), String> {
+pub(super) fn samples(bytes: Vec<u8>) -> Result<(Vec<f32>, u32), String> {
     let unreadable = |_| tr("The recording couldn't be read").to_owned();
     let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let probed = symphonia::default::get_probe().format(&Hint::new(), stream, &FormatOptions::default(), &MetadataOptions::default()).map_err(unreadable)?;
@@ -96,6 +97,46 @@ impl Narration {
     pub fn playing(&self) -> bool {
         !self.el.paused() && !self.el.ended()
     }
+}
+
+/// Start listening to the microphone.
+pub async fn start_recording() -> Result<(), String> {
+    let failed: Option<String> = scormcraft_platform::eval(
+        "try { const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+           const r = new MediaRecorder(s), chunks = []; r.ondataavailable = e => chunks.push(e.data); r.start();
+           window.scormcraftTake = { r, s, chunks }; return ''; } catch (e) { return String(e.name || e); }",
+    )
+    .await;
+    match failed.as_deref() {
+        Some("") => Ok(()),
+        Some("NotAllowedError") => Err(tr("Allow SCORMCraft to use the microphone, then try again.").into()),
+        Some("NotFoundError") => Err(tr("No microphone was found. Plug one in, then try again.").into()),
+        _ => Err(tr("The microphone couldn't be started.").into()),
+    }
+}
+
+/// Stop listening; the take as a WAV file.
+pub async fn stop_recording() -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    let script = format!(
+        "const t = window.scormcraftTake; if (!t) return null; delete window.scormcraftTake;
+         await new Promise(done => {{ t.r.onstop = done; t.r.stop(); }}); t.s.getTracks().forEach(x => x.stop());
+         const ctx = new AudioContext({{ sampleRate: {TAKE_RATE} }});
+         const d = (await ctx.decodeAudioData(await new Blob(t.chunks).arrayBuffer())).getChannelData(0); await ctx.close();
+         const out = new DataView(new ArrayBuffer(d.length * 2));
+         for (let i = 0; i < d.length; i++) out.setInt16(i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
+         const bytes = new Uint8Array(out.buffer); let text = '';
+         for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+         return btoa(text);"
+    );
+    let pcm: Option<String> = scormcraft_platform::eval(&script).await;
+    let pcm = pcm.and_then(|t| base64::engine::general_purpose::STANDARD.decode(t).ok()).filter(|p| !p.is_empty());
+    pcm.map(|p| wav(&p, TAKE_RATE)).ok_or_else(|| tr("Nothing was recorded.").into())
+}
+
+/// Let go of the microphone without keeping the take.
+pub fn cancel_recording() {
+        scormcraft_platform::run("const t = window.scormcraftTake; if (t) { delete window.scormcraftTake; t.r.stop(); t.s.getTracks().forEach(x => x.stop()); }");
 }
 
 #[cfg(test)]

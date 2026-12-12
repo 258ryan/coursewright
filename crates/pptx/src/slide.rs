@@ -1,7 +1,8 @@
 //! One slide: its layout and master, shapes, background, notes,
 //! transition, animations and links, assembled into a SCORMCraft slide.
 
-use scormcraft_core::schema::{
+use scormcraft_core::MediaSrc;
+use scormcraft_core::schema::{BlockKind, 
     is_safe_action_target, Background, BackgroundFit, BackgroundLayer, BackgroundStack, Block, CuePoint, LayerCommon, LinkTarget, Timeline, TimelineEntry, Trigger,
     TriggerAction, TriggerEvent,
 };
@@ -99,7 +100,7 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
     if let Some(t) = tree(&doc) {
         w.walk(t, &Part { rels: &slide.rels, layout_phs: &layout_phs, master_phs: &master_phs }, &space, 0, &mut blocks);
     }
-    let (titles, links, shape_ids, hovers) = (std::mem::take(&mut w.titles), std::mem::take(&mut w.links), std::mem::take(&mut w.shape_ids), std::mem::take(&mut w.hovers));
+    let (titles, links, mut shape_ids, hovers) = (std::mem::take(&mut w.titles), std::mem::take(&mut w.links), std::mem::take(&mut w.shape_ids), std::mem::take(&mut w.hovers));
     drop(w);
 
     let id = deck.slide_ids.get(path).cloned().unwrap_or_else(|| Id::with_prefix("slide"));
@@ -107,6 +108,7 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
     let name = slide_name(&titles, cname, index);
 
     // Animations; the click-an-object ones move their objects onto layers.
+    let narration = narration(doc.root_element(), &mut shape_ids, &mut blocks);
     let anim = timing::read_animations(doc.root_element());
     let clicks = sequences::build(&anim, &shape_ids, &mut blocks);
     for why in &clicks.skipped {
@@ -146,6 +148,12 @@ pub fn convert(deck: &mut Deck, index: usize, path: &str) -> Option<Value> {
     if let Some(ms) = tr.advance_after_ms {
         slide_json.insert("advanceBehavior".into(), json!("auto"));
         slide_json.insert("advanceDelayMs".into(), json!(ms.min(3_600_000)));
+    }
+
+    if let Some(src) = narration {
+        let mut by_locale = Map::new();
+        by_locale.insert(deck.locale.clone(), json!(src));
+        slide_json.insert("audio".into(), json!({ "src": by_locale, "autoplay": true }));
     }
 
     for why in &anim.unsupported {
@@ -263,6 +271,17 @@ fn background(deck: &mut Deck, doc: &Document, rels: &Rels, pal: &Palette, label
             }
         }
     })
+}
+
+/// The recording PowerPoint plays as the slide's narration, taken off the
+/// slide: there it is a speaker icon, here it is the slide's voiceover.
+fn narration(root: Node, shape_ids: &mut std::collections::HashMap<u32, Vec<Id>>, blocks: &mut Vec<Block>) -> Option<MediaSrc> {
+    let spid = root.descendants().filter(|n| xml::is(*n, "audio") && matches!(xml::attr(*n, "isNarration"), Some("1" | "true"))).find_map(|n| xml::find(n, "spTgt").and_then(|t| xml::attr(t, "spid")).and_then(|v| v.parse::<u32>().ok()))?;
+    let ids = shape_ids.get(&spid)?;
+    let at = blocks.iter().position(|b| ids.contains(b.id()) && matches!(b.kind, BlockKind::Audio { .. }))?;
+    shape_ids.remove(&spid);
+    let BlockKind::Audio { src, .. } = blocks.remove(at).kind else { return None };
+    Some(src)
 }
 
 /// Timeline entries for the mapped effects.

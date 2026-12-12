@@ -22,7 +22,7 @@ use super::ui::Ui;
 use super::Doc;
 
 /// Thumbnail width in screen pixels; the height follows the slide size.
-const THUMB_WIDTH: f64 = 168.0;
+const THUMB_WIDTH: f64 = 140.0;
 
 /// Thumbnails drawn before the list has said which are in view. A course can
 /// have hundreds of slides, and each drawn thumbnail is a whole slide, so

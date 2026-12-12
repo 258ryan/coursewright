@@ -5637,6 +5637,10 @@ dependencies = [
 [[package]]
 name = "scormcraft-fonts"
 version = "0.2.1"
+dependencies = [
+ "scormcraft-core",
+ "serde_json",
+]
 
 [[package]]
 name = "scormcraft-i18n"
@@ -5706,6 +5710,7 @@ version = "0.2.1"
 dependencies = [
  "roxmltree",
  "scormcraft-core",
+ "scormcraft-fonts",
  "scormcraft-scorm",
  "serde_json",
  "thiserror 2.0.21",
@@ -5816,6 +5821,7 @@ name = "scormcraft-studio"
 version = "0.2.1"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "dioxus",
  "dioxus-ssr",
  "futures-util",

@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+scormcraft-fonts = { version = "0.2.1", path = "../fonts" }
 scormcraft-core = { version = "0.2.1", path = "../core" }
 scormcraft-scorm = { version = "0.2.1", path = "../scorm" }
 roxmltree = "0.21.1"

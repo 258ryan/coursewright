@@ -84,6 +84,7 @@ fn kind_fields(action: &TriggerAction, l: &Lookup, set: Callback<TriggerAction>)
         TriggerAction::ToggleLayer { layer_id } => layer_select(l, layer_id, move |id| set.call(TriggerAction::ToggleLayer { layer_id: id })),
         TriggerAction::PlayMedia { object_id } => media_select(l, object_id, move |id| set.call(TriggerAction::PlayMedia { object_id: id })),
         TriggerAction::PauseMedia { object_id } => media_select(l, object_id, move |id| set.call(TriggerAction::PauseMedia { object_id: id })),
+        TriggerAction::StopMedia { object_id } => media_select(l, object_id, move |id| set.call(TriggerAction::StopMedia { object_id: id })),
         TriggerAction::PlayAudio { src } => audio_fields(src, set),
         TriggerAction::SetVariable { variable_id, value, operator } => variable_fields(variable_id, value, *operator, l, set),
         TriggerAction::OpenUrl { url, target } => url_fields(url, *target, set),
@@ -176,6 +177,7 @@ fn operator_label(op: SetOperator, kind: scormcraft_core::schema::VariableType) 
         SetOperator::Add => tr("Add"),
         SetOperator::Subtract => tr("Subtract"),
         SetOperator::Multiply => tr("Multiply by"),
+        SetOperator::Divide => tr("Divide by"),
         SetOperator::Toggle => tr("Toggle"),
     }
 }
@@ -186,6 +188,7 @@ fn operator_key(op: SetOperator) -> &'static str {
         SetOperator::Add => "add",
         SetOperator::Subtract => "subtract",
         SetOperator::Multiply => "multiply",
+        SetOperator::Divide => "divide",
         SetOperator::Toggle => "toggle",
     }
 }

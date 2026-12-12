@@ -24,6 +24,8 @@
   "Link": "Link",
   "Locked": "Bloqueado",
   "Menu": "Menu",
+  "Move {item} down": "Mover {item} para baixo",
+  "Move {item} up": "Mover {item} para cima",
   "Mute": "Silenciar",
   "Navigation is locked for now.": "A navegação está bloqueada por enquanto.",
   "Next": "Avançar",

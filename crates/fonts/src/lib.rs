@@ -6,6 +6,9 @@
 //! Licence (`files/OFL-*.txt`). Most are variable fonts: one file covers
 //! every weight in its range.
 
+mod attach;
+pub use attach::{attach, Attached};
+
 /// One font file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Face {
@@ -51,6 +54,9 @@ pub static FACES: &[Face] = &[
     face!("Inter", "Inter.woff2", false, 100, 900, false),
     face!("Merriweather", "Merriweather-Italic.woff2", true, 300, 900, true),
     face!("Merriweather", "Merriweather.woff2", false, 300, 900, true),
+    face!("Playfair Display", "PlayfairDisplay-Italic.woff2", true, 400, 900, true),
+    face!("Playfair Display", "PlayfairDisplay.woff2", false, 400, 900, true),
+    face!("Oswald", "Oswald.woff2", false, 200, 700, false),
 ];
 
 /// Weight words a family name can end in, as Windows names a font's

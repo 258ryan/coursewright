@@ -24,6 +24,8 @@
   "Link": "링크",
   "Locked": "잠김",
   "Menu": "메뉴",
+  "Move {item} down": "{item} 아래로 이동",
+  "Move {item} up": "{item} 위로 이동",
   "Mute": "음소거",
   "Navigation is locked for now.": "현재 이동이 잠겨 있습니다.",
   "Next": "다음",

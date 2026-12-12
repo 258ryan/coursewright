@@ -243,6 +243,7 @@ pub fn action_phrase(action: &TriggerAction, l: &Lookup) -> Phrase {
                 SetOperator::Add => say(tr("Add {value} to {variable}"), parts),
                 SetOperator::Subtract => say(tr("Subtract {value} from {variable}"), parts),
                 SetOperator::Multiply => say(tr("Multiply {variable} by {value}"), parts),
+                SetOperator::Divide => say(tr("Divide {variable} by {value}"), parts),
                 SetOperator::Toggle => say(tr("Toggle {variable}"), parts),
             }
         }
@@ -250,6 +251,7 @@ pub fn action_phrase(action: &TriggerAction, l: &Lookup) -> Phrase {
         TriggerAction::ExitCourse => say(tr("Exit the course"), vec![]),
         TriggerAction::PlayMedia { object_id } => say(tr("Play {object}"), vec![("object", object(l, object_id))]),
         TriggerAction::PauseMedia { object_id } => say(tr("Pause {object}"), vec![("object", object(l, object_id))]),
+        TriggerAction::StopMedia { object_id } => say(tr("Stop {object}"), vec![("object", object(l, object_id))]),
         TriggerAction::PauseTimeline => say(tr("Pause the timeline"), vec![]),
         TriggerAction::ResumeTimeline => say(tr("Resume the timeline"), vec![]),
         TriggerAction::RestartTimeline => say(tr("Restart the timeline"), vec![]),

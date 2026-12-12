@@ -216,6 +216,23 @@ pub enum QuestionKind {
         items: Vec<DragItem>,
         zones: Vec<DropZone>,
     },
+    /// A number from `min` to `max`, both allowed; equal for one exact answer.
+    Numeric {
+        min: f64,
+        max: f64,
+    },
+    /// Items to put in order. They are listed here in the right one; the
+    /// player shows them mixed up.
+    Sequence {
+        items: Vec<SequenceItem>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SequenceItem {
+    pub id: Id,
+    pub label: LocalizedString,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -251,6 +268,12 @@ impl Validate for Question {
                 v.each("acceptedAnswers", accepted_answers, 50);
             }
             QuestionKind::DragDrop { items, zones } => validate_drag_drop(v, items, zones),
+            QuestionKind::Numeric { min, max } => {
+                if !(min.is_finite() && max.is_finite() && min <= max) {
+                    v.error("max", "must be a number no smaller than min");
+                }
+            }
+            QuestionKind::Sequence { items } => v.count("items", items.len(), 2, 50),
         }
         if self.base.placement.is_some() && !matches!(self.kind, QuestionKind::MultipleChoice { .. }) {
             v.error("placement", "only multiple-choice questions can be placed on the slide");
@@ -694,6 +717,8 @@ pub enum SetOperator {
     Add,
     Subtract,
     Multiply,
+    /// Dividing by zero leaves the variable as it was.
+    Divide,
     Toggle,
 }
 
@@ -748,6 +773,8 @@ pub enum TriggerAction {
     SubmitResults,
     PlayMedia { object_id: Id },
     PauseMedia { object_id: Id },
+    /// Stop video or audio and go back to its start.
+    StopMedia { object_id: Id },
     PauseTimeline,
     ResumeTimeline,
     RestartTimeline,

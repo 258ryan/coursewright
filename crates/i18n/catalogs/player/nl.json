@@ -24,6 +24,8 @@
   "Link": "Link",
   "Locked": "Vergrendeld",
   "Menu": "Menu",
+  "Move {item} down": "{item} omlaag verplaatsen",
+  "Move {item} up": "{item} omhoog verplaatsen",
   "Mute": "Dempen",
   "Navigation is locked for now.": "Navigatie is voorlopig vergrendeld.",
   "Next": "Volgende",

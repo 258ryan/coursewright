@@ -186,10 +186,26 @@ fn CueCard(cue: CuePoint, left: f64, on_close: EventHandler<()>) -> Element {
                 input { r#type: "checkbox", checked: cue.pause_timeline,
                     onchange: move |e: FormEvent| {
                         let on = e.checked();
-                        update(doc, &ids.cloned(), "pause", move |c| c.pause_timeline = on);
+                        // Unticking the pause also drops the click that would end it.
+                        update(doc, &ids.cloned(), "pause", move |c| {
+                            c.pause_timeline = on;
+                            c.wait_for_click &= on;
+                        });
                         doc.seal();
                     } }
                 {tr("Pause here until the learner continues")}
+            }
+            // Only means something for a pause, so it only shows with one.
+            if cue.pause_timeline || cue.wait_for_click {
+                label { class: "studio-check",
+                    input { r#type: "checkbox", checked: cue.wait_for_click,
+                        onchange: move |e: FormEvent| {
+                            let on = e.checked();
+                            update(doc, &ids.cloned(), "wait", move |c| c.wait_for_click = on);
+                            doc.seal();
+                        } }
+                    {tr("A click on the slide or Next continues")}
+                }
             }
             div { class: "cue-card-actions",
                 button { r#type: "button", class: "studio-button ghost small",

@@ -327,6 +327,7 @@ fn set_variable(sh: &mut Shared, data: Node) -> Option<TriggerAction> {
         "add" => SetOperator::Add,
         "sub" | "minus" => SetOperator::Subtract,
         "mul" => SetOperator::Multiply,
+        "div" => SetOperator::Divide,
         "toggle" | "tog" => SetOperator::Toggle,
         op => {
             sh.notes.count(format!("variable changes with the \"{op}\" operation were skipped"));

@@ -24,6 +24,8 @@
   "Link": "链接",
   "Locked": "已锁定",
   "Menu": "菜单",
+  "Move {item} down": "下移{item}",
+  "Move {item} up": "上移{item}",
   "Mute": "静音",
   "Navigation is locked for now.": "导航当前已锁定。",
   "Next": "下一页",

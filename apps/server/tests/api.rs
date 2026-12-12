@@ -707,7 +707,9 @@ async fn imports_a_powerpoint_deck_and_keeps_its_pictures() {
     assert_eq!(slides[0]["name"], "Wear your hard hat");
     assert_eq!(slides[0]["transition"]["type"], "fade");
     let assets = c.get(&format!("/api/v1/tenants/{t}/assets"), &token).await;
-    assert_eq!(assets.body["items"].as_array().unwrap().len(), 1);
+    // The picture, plus the files of any shipped font the slides are set in.
+    let pictures = assets.body["items"].as_array().unwrap().iter().filter(|a| !a.to_string().contains("font/woff2")).count();
+    assert_eq!(pictures, 1);
     // A SCORM package is still told apart from a deck.
     let scorm = import(&c, &token, &t, scorm_zip()).await;
     assert!(scorm.body["format"].as_str().unwrap().starts_with("scorm"));

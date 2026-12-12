@@ -24,6 +24,8 @@
   "Link": "リンク",
   "Locked": "ロック中",
   "Menu": "メニュー",
+  "Move {item} down": "{item} を下へ移動",
+  "Move {item} up": "{item} を上へ移動",
   "Mute": "ミュート",
   "Navigation is locked for now.": "現在、ナビゲーションはロックされています。",
   "Next": "次へ",

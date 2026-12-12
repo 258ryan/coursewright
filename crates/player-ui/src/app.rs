@@ -91,7 +91,11 @@ impl Ctl {
                     if *id == qid {
                         let engine = self.engine.peek();
                         if let Some(q) = engine.slide_questions().into_iter().find(|q| &q.base.id == id) {
-                            lms.answered(q, &answer, grade, *attempts);
+                            if engine.course().scoring.track_interactions {
+                                let lang = engine.course().metadata.language.to_string();
+                                let text = |s: &scormcraft_core::schema::LocalizedString| s.resolve(&lang, &lang).unwrap_or_default().to_owned();
+                                lms.answered(q, &answer, grade, *attempts, &text);
+                            }
                         }
                     }
                 }
@@ -282,6 +286,7 @@ impl Ctl {
             }
             Effect::PlayMedia { block_id } => media(&block_id, true),
             Effect::PauseMedia { block_id } => media(&block_id, false),
+            Effect::StopMedia { block_id } => stop_media(&block_id),
             Effect::PlayAudio { src } => play_audio(&self.base.read(), &src),
             Effect::OpenUrl { url, new_tab } => open_url(&url, new_tab),
             Effect::Feedback { message, style } => {
@@ -383,6 +388,24 @@ fn media(block: &Id, play: bool) {
         let _ = m.play();
     } else {
         let _ = m.pause();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn stop_media(block: &Id) {
+    crate::native::stop_media(block.as_str());
+}
+
+/// Pause the media element inside a block and rewind it.
+#[cfg(target_arch = "wasm32")]
+fn stop_media(block: &Id) {
+    use web_sys::wasm_bindgen::JsCast;
+    media(block, false);
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
+    let selector = format!("[data-id=\"{block}\"] video, [data-id=\"{block}\"] audio");
+    let Ok(Some(el)) = doc.query_selector(&selector) else { return };
+    if let Ok(m) = el.dyn_into::<web_sys::HtmlMediaElement>() {
+        m.set_current_time(0.0);
     }
 }
 

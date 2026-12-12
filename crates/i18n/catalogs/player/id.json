@@ -24,6 +24,8 @@
   "Link": "Tautan",
   "Locked": "Terkunci",
   "Menu": "Menu",
+  "Move {item} down": "Pindahkan {item} ke bawah",
+  "Move {item} up": "Pindahkan {item} ke atas",
   "Mute": "Bisukan",
   "Navigation is locked for now.": "Navigasi sedang dikunci.",
   "Next": "Berikutnya",

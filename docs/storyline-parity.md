@@ -33,4 +33,24 @@ The Storyline side is from general knowledge, not a side-by-side comparison.
 | 5 | AICC publishing | missing |
 | 5 | Translation export and import (XLIFF) | missing (on upstream roadmap) |
 | 6 | Import `.story` and PowerPoint | code |
-| 6 | Published output tested against scorm-again | missing |
+| 6 | Published output tested against scorm-again | pass, fail and resume verified (1.2, 2004) |
+
+## Why each addition exists
+
+Every feature or UI change answers: what is it for, does it work (and how do we
+know), how does it compare with Storyline, and does it follow a standard.
+"Tested" means automated tests; nothing below has been tried on Windows yet.
+
+| Addition | Purpose | Verified | Storyline | Standard |
+|---|---|---|---|---|
+| Answers sent to the LMS | Trainers see which questions people miss | Tested, incl. a scorm-again LMS run in 1.2 and 2004 | Has it | `cmi.interactions` |
+| Stop media | Replay narration from the start | Tested | Has it | n/a |
+| Divide variables | Averages and percentages | Tested | Has it | n/a |
+| "A click continues" on cue points | Click-to-reveal without PowerPoint | Engine tested; editor box untried | Has it | n/a |
+| Numeric question | Accept a range of numbers | Tested; editor untried | Has it | SCORM `numeric` |
+| Ordering question | Check people know a procedure's steps | Grading tested; screens untried | Has it | SCORM `sequencing` |
+| Microphone recording | Narrate without another program | WAV tested; **microphone untried** | Has it | WAV audio |
+| PowerPoint narration as voiceover | Keep narration people already recorded | Tested with a made-up deck | Has it | n/a |
+| Dashed lines, arrowheads | Decks look as designed | Tested | Has them | SVG |
+| Playfair Display, Oswald | Decks keep their typefaces | Importer tested | Fonts ship with output | OFL licence |
+| Smaller slide thumbnails | Whole slide visible; they were cut off | Seen cut off before; fix not yet seen | n/a | n/a |

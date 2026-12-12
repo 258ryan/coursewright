@@ -19,7 +19,7 @@ mod table;
 
 use std::collections::HashMap;
 
-use scormcraft_core::schema::{
+use scormcraft_core::schema::{BorderStyle, 
     Block, BlockKind, ClipPath, ClipPreset, ClipPresetParams, Fill, ImageBlockFit, ImageCrop, ImageFit, Localized, Position, ShapeKind, Size, VideoProvider,
 };
 use scormcraft_core::{Color, Id, LocaleKey, MediaSrc};
@@ -284,8 +284,30 @@ impl<'w, 'p> Walker<'w, 'p> {
             return;
         }
         let visible = fill.as_ref().is_some_and(|f| *f != Paint::Nothing) || line.paint.as_ref().is_some_and(|p| *p != Paint::Nothing);
-        if visible {
-            let (w, h) = space.len(ctx.xf.cx, ctx.xf.cy);
+        // Outlines the course has no shape for are drawn as vectors, when a
+        // flat colour is all the fill needs.
+        let flat = fill.as_ref().is_none_or(|f| *f == Paint::Nothing || paint::flat_color(f).is_some() && matches!(f, Paint::Solid(_)));
+        let size = space.len(ctx.xf.cx, ctx.xf.cy);
+        let corners = prst.as_deref().filter(|_| flat && visible).and_then(|p| geom::polygon(p, self.adjust(&ctx), size.0, size.1));
+        if let Some(corners) = corners {
+            let (x, y) = space.point(ctx.xf.x, ctx.xf.y);
+            let (w, h) = (size.0.max(1.0), size.1.max(1.0));
+            let css = |p: Option<&Paint>| p.and_then(paint::flat_color).map_or_else(|| "none".to_owned(), |c| c.css());
+            let width = line.paint.as_ref().filter(|p| **p != Paint::Nothing).map_or(0.0, |_| (line.width.unwrap_or(9_525.0) * space.len(1.0, 0.0).0).max(1.0));
+            let points = corners.iter().map(|(px, py)| format!("{px:.1},{py:.1}")).collect::<Vec<_>>().join(" ");
+            let markup = format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.0}\" height=\"{h:.0}\" viewBox=\"0 0 {w:.1} {h:.1}\" overflow=\"visible\"><polygon points=\"{points}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{width:.1}\"/></svg>",
+                css(fill.as_ref()),
+                if width > 0.0 { css(line.paint.as_ref()) } else { "none".to_owned() },
+            );
+            let kind = BlockKind::Svg { src: String::new(), markup: Some(markup) };
+            let mut block = Block::new(Position { x, y }, Size { width: w, height: h }, kind);
+            block.base.flip_h = ctx.xf.flip_h;
+            block.base.flip_v = ctx.xf.flip_v;
+            let block = self.finish(block, cnv, ctx.xf.rot, part);
+            out.push(block);
+        } else if visible {
+            let (w, h) = size;
             let plan = geom::plan(prst.as_deref().unwrap_or("rect"), self.adjust(&ctx), w, h);
             if custom {
                 self.note("a freeform shape was drawn as a rectangle.");
@@ -486,11 +508,18 @@ impl<'w, 'p> Walker<'w, 'p> {
         let length = (b.0 - a.0).hypot(b.1 - a.1).max(1.0);
         let angle = geom::normalize_degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees());
         let width = (line.width.unwrap_or(9_525.0) * space.len(1.0, 0.0).0).max(1.0);
-        if line.arrows {
-            self.note("line arrowheads were dropped.");
-        }
-        if matches!(line.dash, Some(d) if d != scormcraft_core::schema::BorderStyle::Solid) {
-            self.note("dashed lines are drawn solid.");
+        let dashed = line.dash.filter(|d| *d != BorderStyle::Solid);
+        if dashed.is_some() || line.arrows {
+            // A bar can't be dashed or pointed, so these are drawn as vectors.
+            let head = (width * 4.0).max(8.0);
+            let pad = head.max(width);
+            let origin = Position { x: a.0.min(b.0) - pad, y: a.1.min(b.1) - pad };
+            let size = Size { width: (b.0 - a.0).abs() + 2.0 * pad, height: (b.1 - a.1).abs() + 2.0 * pad };
+            let markup = line_svg((a.0 - origin.x, a.1 - origin.y), (b.0 - origin.x, b.1 - origin.y), &size, width, &color.css(), dashed, (line.head, line.tail), head);
+            let kind = BlockKind::Svg { src: String::new(), markup: Some(markup) };
+            let block = self.finish(Block::new(origin, size, kind), cnv, 0.0, part);
+            out.push(block);
+            return;
         }
         let thin = width <= 2.0;
         let height = if thin { 2.0 } else { width };
@@ -782,6 +811,38 @@ impl<'w, 'p> Walker<'w, 'p> {
 }
 
 // -- free helpers -----------------------------------------------------------------
+
+/// A line from `a` to `b` as SVG, with its dashes and arrowheads.
+#[allow(clippy::too_many_arguments)]
+fn line_svg(a: (f64, f64), b: (f64, f64), size: &Size, width: f64, color: &str, dash: Option<BorderStyle>, arrows: (bool, bool), head: f64) -> String {
+    let (w, h) = (size.width, size.height);
+    let length = (b.0 - a.0).hypot(b.1 - a.1).max(1.0);
+    let (ux, uy) = ((b.0 - a.0) / length, (b.1 - a.1) / length);
+    let pattern = match dash {
+        Some(BorderStyle::Dotted) => format!(" stroke-dasharray=\"{width:.1} {width:.1}\""),
+        Some(_) => format!(" stroke-dasharray=\"{:.1} {:.1}\"", width * 4.0, width * 3.0),
+        None => String::new(),
+    };
+    // The stroke stops inside an arrowhead, so it doesn't blunt the point.
+    let inset = |on: bool| if on { (head * 0.7).min(length / 2.0) } else { 0.0 };
+    let (s, e) = (inset(arrows.0), inset(arrows.1));
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.0}\" height=\"{h:.0}\" viewBox=\"0 0 {w:.1} {h:.1}\"><line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"{color}\" stroke-width=\"{width:.1}\"{pattern}/>",
+        a.0 + ux * s,
+        a.1 + uy * s,
+        b.0 - ux * e,
+        b.1 - uy * e
+    );
+    // `(dx, dy)` points out of the line at that end.
+    for (on, (x, y), dx, dy) in [(arrows.0, a, -ux, -uy), (arrows.1, b, ux, uy)] {
+        if on {
+            let (bx, by, half) = (x - dx * head, y - dy * head, head / 2.0);
+            out.push_str(&format!("<polygon points=\"{x:.1},{y:.1} {:.1},{:.1} {:.1},{:.1}\" fill=\"{color}\"/>", bx - dy * half, by + dx * half, bx + dy * half, by - dx * half));
+        }
+    }
+    out.push_str("</svg>");
+    out
+}
 
 fn sp_pr<'a, 'b>(n: Node<'a, 'b>) -> Option<Node<'a, 'b>> {
     xml::child(n, "spPr")

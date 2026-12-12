@@ -88,3 +88,14 @@ impl Narration {
         !self.el.paused() && !self.el.ended()
     }
 }
+
+/// Recording is only built into the app.
+pub async fn start_recording() -> Result<(), String> {
+    Err(tr("Recording is available in the app.").into())
+}
+
+pub async fn stop_recording() -> Result<Vec<u8>, String> {
+    Err(tr("Recording is available in the app.").into())
+}
+
+pub fn cancel_recording() {}

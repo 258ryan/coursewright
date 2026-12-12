@@ -24,6 +24,18 @@ pub struct AssetSink {
 }
 
 impl AssetSink {
+    /// Register a file the importer brings itself (a font), once per `key`.
+    pub fn intern_bytes(&mut self, key: &str, name: &str, bytes: &[u8]) -> String {
+        if let Some(&i) = self.by_path.get(key) {
+            return self.assets[i].placeholder.clone();
+        }
+        let n = self.assets.len() + 1;
+        let placeholder = format!("{PLACEHOLDER_PREFIX}{n}/{}", sanitize(name));
+        self.by_path.insert(key.to_owned(), self.assets.len());
+        self.assets.push(ImportAsset { mime_type: mime_for(name).to_owned(), source_path: key.to_owned(), placeholder: placeholder.clone(), name: name.to_owned(), bytes: bytes.to_vec() });
+        placeholder
+    }
+
     /// Register the package file at `path`; its placeholder, or `None` if
     /// the deck has no such file.
     pub fn intern(&mut self, pkg: &Package, path: &str) -> Option<String> {

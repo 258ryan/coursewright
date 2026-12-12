@@ -24,6 +24,8 @@
   "Link": "Lien",
   "Locked": "Verrouillé",
   "Menu": "Menu",
+  "Move {item} down": "Descendre {item}",
+  "Move {item} up": "Monter {item}",
   "Mute": "Couper le son",
   "Navigation is locked for now.": "La navigation est verrouillée pour le moment.",
   "Next": "Suivant",

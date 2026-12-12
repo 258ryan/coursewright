@@ -362,11 +362,13 @@ pub enum Layout {
     TrueFalse,
     Matching,
     FillInBlank,
+    Numeric,
+    Sequence,
     DragDrop,
 }
 
 impl Layout {
-    pub const ALL: [Layout; 9] = [
+    pub const ALL: [Layout; 11] = [
         Layout::Title,
         Layout::TitleAndContent,
         Layout::Section,
@@ -375,6 +377,8 @@ impl Layout {
         Layout::TrueFalse,
         Layout::Matching,
         Layout::FillInBlank,
+        Layout::Numeric,
+        Layout::Sequence,
         Layout::DragDrop,
     ];
 
@@ -388,13 +392,15 @@ impl Layout {
             Layout::TrueFalse => mark("True / False"),
             Layout::Matching => mark("Matching"),
             Layout::FillInBlank => mark("Fill in the Blank"),
+            Layout::Numeric => mark("Number Answer"),
+            Layout::Sequence => mark("Put in Order"),
             Layout::DragDrop => mark("Drag and Drop"),
         }
     }
 
     pub fn icon(self) -> &'static str {
         match self {
-            Layout::MultipleChoice | Layout::TrueFalse | Layout::Matching | Layout::FillInBlank | Layout::DragDrop => "question",
+            Layout::MultipleChoice | Layout::TrueFalse | Layout::Matching | Layout::FillInBlank | Layout::Numeric | Layout::Sequence | Layout::DragDrop => "question",
             _ => "slide",
         }
     }
@@ -431,6 +437,12 @@ pub fn layout_slide(layout: Layout, locale: &str, stage: scormcraft_core::schema
             { "id": Id::new().to_string(), "prompt": { (locale): "Second term" }, "match": { (locale): "Its match" } }
         ]})),
         Layout::FillInBlank => question(serde_json::json!({ "type": "fill-in-blank", "acceptedAnswers": [{ "value": "answer" }] })),
+        Layout::Numeric => question(serde_json::json!({ "type": "numeric", "min": 10, "max": 10 })),
+        Layout::Sequence => question(serde_json::json!({ "type": "sequence", "items": [
+            { "id": Id::new().to_string(), "label": { (locale): "First step" } },
+            { "id": Id::new().to_string(), "label": { (locale): "Second step" } },
+            { "id": Id::new().to_string(), "label": { (locale): "Third step" } }
+        ]})),
         Layout::DragDrop => question(serde_json::json!({ "type": "drag-drop",
             "zones": [{ "id": "zone-1", "label": { (locale): "First group" } }, { "id": "zone-2", "label": { (locale): "Second group" } }],
             "items": [

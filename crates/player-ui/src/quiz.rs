@@ -5,7 +5,7 @@ use crate::i18n::{mark, tr};
 use std::collections::BTreeMap;
 
 use dioxus::prelude::*;
-use scormcraft_core::schema::{AnswerChoice, DragItem, DropZone, MatchPair, Question, QuestionKind, Widget};
+use scormcraft_core::schema::{SequenceItem, AnswerChoice, DragItem, DropZone, MatchPair, Question, QuestionKind, Widget};
 use scormcraft_core::Id;
 use scormcraft_player::{Answer, Input};
 
@@ -105,6 +105,8 @@ pub(crate) fn unanswered(kind: &QuestionKind) -> Option<Answer> {
         QuestionKind::FillInBlank { .. } => Some(Answer::Text(String::new())),
         QuestionKind::Matching { .. } => Some(Answer::Pairs(BTreeMap::new())),
         QuestionKind::DragDrop { .. } => Some(Answer::Placement(BTreeMap::new())),
+        QuestionKind::Numeric { .. } => Some(Answer::Text(String::new())),
+        QuestionKind::Sequence { .. } => Some(Answer::Choices(Vec::new())),
     }
 }
 
@@ -144,6 +146,8 @@ fn QuestionView(question: Question) -> Element {
         QuestionKind::TrueFalse { correct_answer } => rsx! { TrueFalseInputs { name, reveal: reveal.then_some(*correct_answer), on_answer } },
         QuestionKind::FillInBlank { .. } => rsx! { TextInput { on_answer } },
         QuestionKind::Matching { pairs } => rsx! { MatchingInputs { pairs: pairs.clone(), on_answer } },
+        QuestionKind::Numeric { .. } => rsx! { NumberInput { on_answer } },
+        QuestionKind::Sequence { items } => rsx! { SequenceInputs { items: items.clone(), on_answer } },
         QuestionKind::DragDrop { items, zones } => {
             rsx! { PlacementInputs { items: items.clone(), zones: zones.clone(), on_answer } }
         }
@@ -248,6 +252,58 @@ fn TextInput(on_answer: EventHandler<Answer>) -> Element {
 }
 
 /// A select per prompt, offering every match.
+/// A number box, which shows a numeric keypad on touch screens.
+#[component]
+fn NumberInput(on_answer: EventHandler<Answer>) -> Element {
+    rsx! {
+        input {
+            r#type: "number",
+            step: "any",
+            class: "scormcraft-text",
+            "aria-label": tr("Your answer"),
+            oninput: move |e: FormEvent| on_answer.call(Answer::Text(e.value())),
+        }
+    }
+}
+
+/// Items to put in order, moved with buttons so that touch and keyboard work
+/// as well as a mouse does.
+#[component]
+fn SequenceInputs(items: Vec<SequenceItem>, on_answer: EventHandler<Answer>) -> Element {
+    let ctl = use_context::<Ctl>();
+    let ids: Vec<Id> = items.iter().map(|i| i.id.clone()).collect();
+    let mut order = use_signal(move || mixed(ids));
+    // What is on screen is an answer, so Submit works without a move.
+    use_effect(move || on_answer.call(Answer::Choices(order.read().clone())));
+    let count = items.len();
+    rsx! {
+        ol { class: "scormcraft-sequence",
+            for (i, id) in order.read().iter().cloned().enumerate() {
+                if let Some(item) = items.iter().find(|x| x.id == id) {
+                    li { key: "{id}", class: "scormcraft-choice",
+                        span { "{ctl.text(&item.label)}" }
+                        button { r#type: "button", disabled: i == 0, "aria-label": trf!("Move {item} up", item = ctl.text(&item.label)),
+                            onclick: move |_| order.write().swap(i, i - 1), "↑" }
+                        button { r#type: "button", disabled: i + 1 == count, "aria-label": trf!("Move {item} down", item = ctl.text(&item.label)),
+                            onclick: move |_| order.write().swap(i, i + 1), "↓" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `ids` in an order that is never the one given: sorted by id, which is
+/// random, and turned once if that happens to be the answer.
+fn mixed(ids: Vec<Id>) -> Vec<Id> {
+    let mut out = ids.clone();
+    out.sort();
+    if out == ids && out.len() > 1 {
+        out.rotate_left(1);
+    }
+    out
+}
+
 #[component]
 fn MatchingInputs(pairs: Vec<MatchPair>, on_answer: EventHandler<Answer>) -> Element {
     let ctl = use_context::<Ctl>();

@@ -136,6 +136,48 @@ pub fn plan(prst: &str, adj: Option<f64>, w: f64, h: f64) -> Plan {
     }
 }
 
+/// The corners of a straight-sided preset the course has no shape for, in a
+/// `w` by `h` box. `adj` is the preset's first adjust value.
+pub fn polygon(prst: &str, adj: Option<f64>, w: f64, h: f64) -> Option<Vec<(f64, f64)>> {
+    let short = w.min(h);
+    // PowerPoint measures these insets against the shorter side.
+    let inset = |default: f64, max: f64| (adj.unwrap_or(default) / 100_000.0 * short).clamp(0.0, max);
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    Some(match prst {
+        "diamond" | "flowChartDecision" => vec![(cx, 0.0), (w, cy), (cx, h), (0.0, cy)],
+        "pentagon" => vec![(cx, 0.0), (w, h * 0.382), (w * 0.809, h), (w * 0.191, h), (0.0, h * 0.382)],
+        "homePlate" => {
+            let d = inset(50_000.0, w);
+            vec![(0.0, 0.0), (w - d, 0.0), (w, cy), (w - d, h), (0.0, h)]
+        }
+        "chevron" => {
+            let d = inset(50_000.0, w);
+            vec![(0.0, 0.0), (w - d, 0.0), (w, cy), (w - d, h), (0.0, h), (d, cy)]
+        }
+        "hexagon" => {
+            let d = inset(25_000.0, cx);
+            vec![(d, 0.0), (w - d, 0.0), (w, cy), (w - d, h), (d, h), (0.0, cy)]
+        }
+        "octagon" => {
+            let d = inset(29_289.0, short / 2.0);
+            vec![(d, 0.0), (w - d, 0.0), (w, d), (w, h - d), (w - d, h), (d, h), (0.0, h - d), (0.0, d)]
+        }
+        "parallelogram" | "flowChartInputOutput" => {
+            let d = inset(25_000.0, w);
+            vec![(d, 0.0), (w, 0.0), (w - d, h), (0.0, h)]
+        }
+        "trapezoid" => {
+            let d = inset(25_000.0, cx);
+            vec![(d, 0.0), (w - d, 0.0), (w, h), (0.0, h)]
+        }
+        "plus" => {
+            let d = inset(25_000.0, short / 2.0);
+            vec![(d, 0.0), (w - d, 0.0), (w - d, d), (w, d), (w, h - d), (w - d, h - d), (w - d, h), (d, h), (d, h - d), (0.0, h - d), (0.0, d), (d, d)]
+        }
+        _ => return None,
+    })
+}
+
 /// Presets that are straight lines.
 pub fn is_line(prst: &str) -> bool {
     prst == "line" || prst == "straightConnector1" || prst.starts_with("bentConnector") || prst.starts_with("curvedConnector")

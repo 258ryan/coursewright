@@ -34,7 +34,9 @@ pub fn Source(audio: Option<SlideAudio>) -> Element {
     let vo = use_context::<Vo>();
     let locale = vo.locale.peek().clone();
     let generated = audio.as_ref().and_then(|a| a.generated.get(&locale).cloned());
-    let mut tab = use_signal(|| if generated.is_some() || audio.is_none() { Tab::Generate } else { Tab::Record });
+    let mut tab = use_signal(|| // Recording is what every version can do; speech generation needs a
+        // model the app doesn't ship, so it isn't where an empty slide opens.
+        if generated.is_some() { Tab::Generate } else { Tab::Record });
     let has_audio = audio.is_some();
     let made_by = match (&generated, audio.as_ref().and_then(|a| a.duration_ms)) {
         (Some(g), Some(d)) => trf!("Generated with Kokoro · {voice} · {time}", voice = voice_label(&g.voice), time = clock(d)),
@@ -51,7 +53,7 @@ pub fn Source(audio: Option<SlideAudio>) -> Element {
                     Icon { name: "sparkle", size: 15 } {tr("Generate with Kokoro")} }
                 button { r#type: "button", role: "tab", class: if tab() == Tab::Record { "vo-tab on" } else { "vo-tab" },
                     "aria-selected": if tab() == Tab::Record { "true" } else { "false" }, onclick: move |_| tab.set(Tab::Record),
-                    Icon { name: "mic", size: 15 } {tr("Upload a recording")} }
+                    Icon { name: "mic", size: 15 } if audio::CAN_RECORD { {tr("Record or upload")} } else { {tr("Upload a recording")} } }
                 span { class: "studio-spacer" }
                 if has_audio {
                     span { class: "vo-made-by", "{made_by}" }
@@ -89,24 +91,10 @@ fn RemoveButton() -> Element {
     }
 }
 
-#[component]
-fn Upload(has_audio: bool) -> Element {
-    let doc = use_context::<Doc>();
-    let mut vo = use_context::<Vo>();
-    let busy = (vo.busy)();
-    let pick = move |e: FormEvent| async move {
-        let Some(file) = e.files().into_iter().next() else { return };
-        let mime = file.content_type().unwrap_or_else(|| "audio/mpeg".into());
-        if !mime.starts_with("audio/") {
-            return vo.fail(tr("That isn't an audio file. SCORMCraft takes MP3, WAV, M4A and other recordings."));
-        }
-        vo.busy.set(Some(mark("Reading the recording…")));
-        vo.error.set(None);
-        let Ok(bytes) = file.read_bytes().await else {
-            vo.busy.set(None);
-            return vo.fail(tr("That file couldn't be read."));
-        };
-        let peaks = match audio::decode(&bytes).await {
+/// Upload `bytes` and make them the slide's recording.
+async fn use_recording(doc: Doc, mut vo: Vo, name: &str, mime: &str, bytes: Vec<u8>) {
+    vo.busy.set(Some(mark("Reading the recording…")));
+    let peaks = match audio::decode(&bytes).await {
             Ok(p) => p,
             Err(e) => {
                 vo.busy.set(None);
@@ -115,7 +103,7 @@ fn Upload(has_audio: bool) -> Element {
         };
         vo.busy.set(Some(mark("Uploading…")));
         let tenant = doc.tenant.peek().clone();
-        let uploaded = api::upload_asset(&tenant, &file.name(), &mime, bytes.to_vec()).await;
+        let uploaded = api::upload_asset(&tenant, name, mime, bytes).await;
         vo.busy.set(None);
         let src = match uploaded.map(|a| MediaSrc::try_from(a.path.to_string())) {
             Ok(Ok(src)) => src,
@@ -135,9 +123,76 @@ fn Upload(has_audio: bool) -> Element {
             audio.generated.remove(&locale);
         });
         doc.seal();
+}
+
+/// Record a take from the microphone.
+#[component]
+fn Recorder(has_audio: bool) -> Element {
+    let doc = use_context::<Doc>();
+    let mut vo = use_context::<Vo>();
+    // Seconds recorded so far; `None` when not recording.
+    let mut seconds = use_signal(|| None::<u32>);
+    use_drop(audio::cancel_recording);
+    let start = move |_| async move {
+        vo.pause();
+        vo.error.set(None);
+        if let Err(e) = audio::start_recording().await {
+            return vo.fail(e);
+        }
+        seconds.set(Some(0));
+        spawn(async move {
+            loop {
+                scormcraft_platform::sleep(1000).await;
+                let Some(n) = *seconds.peek() else { break };
+                seconds.set(Some(n + 1));
+            }
+        });
+    };
+    let stop = move |_| async move {
+        seconds.set(None);
+        match audio::stop_recording().await {
+            Ok(wav) => use_recording(doc, vo, "narration.wav", "audio/wav", wav).await,
+            Err(e) => vo.fail(e),
+        }
+    };
+    let busy = (vo.busy)().is_some();
+    rsx! {
+        div { class: "vo-record",
+            if let Some(n) = seconds() {
+                button { r#type: "button", class: "studio-button", onclick: stop, {tr("Stop recording")} }
+                span { class: "vo-recording", role: "status", {trf!("Recording {time}", time = clock(f64::from(n) * 1000.0))} }
+            } else {
+                button { r#type: "button", class: "studio-button", disabled: busy, onclick: start,
+                    Icon { name: "mic", size: 15 }
+                    if has_audio { {tr("Record a new take")} } else { {tr("Record with microphone")} }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Upload(has_audio: bool) -> Element {
+    let doc = use_context::<Doc>();
+    let mut vo = use_context::<Vo>();
+    let busy = (vo.busy)();
+    let pick = move |e: FormEvent| async move {
+        let Some(file) = e.files().into_iter().next() else { return };
+        let mime = file.content_type().unwrap_or_else(|| "audio/mpeg".into());
+        if !mime.starts_with("audio/") {
+            return vo.fail(tr("That isn't an audio file. SCORMCraft takes MP3, WAV, M4A and other recordings."));
+        }
+        vo.busy.set(Some(mark("Reading the recording…")));
+        vo.error.set(None);
+        let Ok(bytes) = file.read_bytes().await else {
+            vo.busy.set(None);
+            return vo.fail(tr("That file couldn't be read."));
+        };
+        use_recording(doc, vo, &file.name(), &mime, bytes.to_vec()).await;
     };
     rsx! {
         div { class: "vo-panel vo-upload",
+            if audio::CAN_RECORD { Recorder { has_audio } }
             label { class: if busy.is_some() { "vo-drop busy" } else { "vo-drop" },
                 Icon { name: "upload", size: 22 }
                 strong { if has_audio { {tr("Replace the recording")} } else { {tr("Choose a recording")} } }

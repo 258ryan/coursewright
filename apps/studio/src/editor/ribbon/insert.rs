@@ -72,6 +72,8 @@ pub fn InsertTools(compact: Option<bool>) -> Element {
                         MenuItem { icon: "check", label: tr("True or false slide"), onclick: move |_| actions::new_slide(doc, Layout::TrueFalse) }
                         MenuItem { icon: "question", label: tr("Matching slide"), onclick: move |_| actions::new_slide(doc, Layout::Matching) }
                         MenuItem { icon: "text", label: tr("Fill in the blank slide"), onclick: move |_| actions::new_slide(doc, Layout::FillInBlank) }
+                        MenuItem { icon: "question", label: tr("Number answer slide"), onclick: move |_| actions::new_slide(doc, Layout::Numeric) }
+                        MenuItem { icon: "question", label: tr("Put in order slide"), onclick: move |_| actions::new_slide(doc, Layout::Sequence) }
                         MenuItem { icon: "hotspot", label: tr("Drag and drop slide"), onclick: move |_| actions::new_slide(doc, Layout::DragDrop) }
                         MenuItem { icon: "scene", label: tr("Question pool from slides…"), onclick: move |_| { let mut ui = ui; ui.pool_dialog.set(true) } }
                     }
@@ -114,6 +116,8 @@ pub fn InsertTools(compact: Option<bool>) -> Element {
                 MenuItem { icon: "check", label: tr("True or false"), onclick: move |_| actions::new_slide(doc, Layout::TrueFalse) }
                 MenuItem { icon: "question", label: tr("Matching"), onclick: move |_| actions::new_slide(doc, Layout::Matching) }
                 MenuItem { icon: "text", label: tr("Fill in the blank"), onclick: move |_| actions::new_slide(doc, Layout::FillInBlank) }
+                MenuItem { icon: "question", label: tr("Number answer"), onclick: move |_| actions::new_slide(doc, Layout::Numeric) }
+                MenuItem { icon: "question", label: tr("Put in order"), onclick: move |_| actions::new_slide(doc, Layout::Sequence) }
                 MenuItem { icon: "hotspot", label: tr("Drag and drop"), onclick: move |_| actions::new_slide(doc, Layout::DragDrop) }
                 MenuItem { icon: "scene", label: tr("Question pool from slides…"), onclick: move |_| { let mut ui = ui; ui.pool_dialog.set(true) } }
             }

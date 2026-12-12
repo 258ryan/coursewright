@@ -2,7 +2,7 @@
 //! question if it is a quiz slide, and the course settings.
 
 use dioxus::prelude::*;
-use scormcraft_core::schema::{AcceptedAnswer, AnswerChoice, Background, DragItem, DropZone, MatchPair, Localized, NavigationMode, Question, QuestionKind, Remediation, ScoringMode, Slide, SlideKind};
+use scormcraft_core::schema::{SequenceItem, AcceptedAnswer, AnswerChoice, Background, DragItem, DropZone, MatchPair, Localized, NavigationMode, Question, QuestionKind, Remediation, ScoringMode, Slide, SlideKind};
 use scormcraft_core::{Color, Id};
 use scormcraft_edit::Op;
 
@@ -143,6 +143,12 @@ fn QuestionPanel(slide: Slide, question_kind: QuestionKind, prompt: String, poin
                 QuestionKind::DragDrop { items, zones } => rsx! {
                     DragDropEditor { slide: slide.clone(), items, zones, locale }
                 },
+                QuestionKind::Numeric { min, max } => rsx! {
+                    NumberRange { slide: slide.clone(), min, max }
+                },
+                QuestionKind::Sequence { items } => rsx! {
+                    SequenceEditor { slide: slide.clone(), items, locale }
+                },
             }
         }
     }
@@ -254,6 +260,98 @@ fn PartText(label: String, value: String, on_input: EventHandler<String>) -> Ele
             oninput: move |e: FormEvent| on_input.call(e.value()),
             onblur: move |_| doc.seal(),
             onkeydown: move |e| e.stop_propagation(),
+        }
+    }
+}
+
+/// The numbers a numeric question accepts.
+#[component]
+fn NumberRange(slide: Slide, min: f64, max: f64) -> Element {
+    let doc = use_context::<Doc>();
+    // One end pushes the other, so the range is never back to front.
+    let set = move |slide: &Slide, low: bool, typed: String| {
+        let Ok(n) = typed.trim().parse::<f64>() else { return };
+        if !n.is_finite() {
+            return;
+        }
+        let key = if low { "question.min" } else { "question.max" };
+        patch_question(doc, slide, key, |q| {
+            if let QuestionKind::Numeric { min, max } = &mut q.kind {
+                if low {
+                    *min = n;
+                    *max = max.max(n);
+                } else {
+                    *max = n;
+                    *min = min.min(n);
+                }
+            }
+        });
+    };
+    let (a, b) = (slide.clone(), slide.clone());
+    rsx! {
+        p { class: "studio-muted", {tr("Any number in this range is right. For one exact answer, make both the same.")} }
+        label { class: "studio-field", span { {tr("From")} }
+            input { r#type: "number", step: "any", value: "{min}",
+                onchange: move |e: FormEvent| set(&a, true, e.value()),
+                onblur: move |_| doc.seal(),
+                onkeydown: move |e| e.stop_propagation() }
+        }
+        label { class: "studio-field", span { {tr("To")} }
+            input { r#type: "number", step: "any", value: "{max}",
+                onchange: move |e: FormEvent| set(&b, false, e.value()),
+                onblur: move |_| doc.seal(),
+                onkeydown: move |e| e.stop_propagation() }
+        }
+    }
+}
+
+fn steps_of(q: &mut Question) -> Option<&mut Vec<SequenceItem>> {
+    match &mut q.kind {
+        QuestionKind::Sequence { items } => Some(items),
+        _ => None,
+    }
+}
+
+/// An ordering question's items, listed in the right order.
+#[component]
+fn SequenceEditor(slide: Slide, items: Vec<SequenceItem>, locale: String) -> Element {
+    let doc = use_context::<Doc>();
+    let count = items.len();
+    rsx! {
+        p { class: "studio-muted", {tr("List the items in the right order. Learners see them mixed up.")} }
+        ol { class: "studio-choices",
+            for (i, item) in items.iter().enumerate() {
+                li { key: "{item.id}",
+                    PartText {
+                        label: trf!("Item {n}", n = i + 1),
+                        value: item.label.get(&locale).unwrap_or_default().to_owned(),
+                        on_input: { let s = slide.clone(); let loc = locale.clone(); move |v: String| patch_question(doc, &s, &format!("question.items.{i}.label"), |q| if let Some(xs) = steps_of(q) { set_text(&mut xs[i].label, &loc, v) }) },
+                    }
+                    button {
+                        r#type: "button",
+                        "aria-label": trf!("Move item {n} up", n = i + 1),
+                        disabled: i == 0,
+                        onclick: question_setter(doc, &slide, "question.items.move", move |q, _: MouseEvent| if let Some(xs) = steps_of(q) { xs.swap(i, i - 1); }),
+                        "↑"
+                    }
+                    button {
+                        r#type: "button",
+                        "aria-label": trf!("Remove item {n}", n = i + 1),
+                        disabled: count <= MIN_PAIRS,
+                        onclick: question_setter(doc, &slide, "question.items.remove", move |q, _: MouseEvent| if let Some(xs) = steps_of(q) { xs.remove(i); }),
+                        "✕"
+                    }
+                }
+            }
+        }
+        button {
+            r#type: "button",
+            class: "studio-button small ghost",
+            disabled: count >= MAX_ITEMS,
+            onclick: { let loc = locale.clone(); question_setter(doc, &slide, "question.items.add", move |q, _: MouseEvent| if let Some(xs) = steps_of(q) {
+                xs.push(SequenceItem { id: Id::new(), label: Localized::single(&loc, "Next step") })
+            }) },
+            {tr("+ Item")}
         }
     }
 }

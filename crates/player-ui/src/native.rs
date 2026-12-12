@@ -70,6 +70,12 @@ pub fn media(block: &str, play: bool) {
     run(&format!("const m = document.querySelector({}); if (m) m.{call};", js_str(&sel)));
 }
 
+/// Pause the video or audio inside a block and rewind it.
+pub fn stop_media(block: &str) {
+    let sel = format!("[data-id=\"{block}\"] video, [data-id=\"{block}\"] audio");
+    run(&format!("const m = document.querySelector({}); if (m) {{ m.pause(); m.currentTime = 0; }}", js_str(&sel)));
+}
+
 /// Set the volume and speed of the slide's video and audio.
 pub fn media_levels(volume: f64, speed: f64) {
     run(&format!("for (const m of document.querySelectorAll('.scormcraft-stage video, .scormcraft-stage audio')) {{ m.volume = {volume}; m.playbackRate = {speed}; }}"));

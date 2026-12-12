@@ -25,7 +25,10 @@ use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
 
+use scormcraft_core::schema::{LocalizedString, Question, QuestionKind};
+
 use crate::engine::PlayerState;
+use crate::grade::{Answer, Grade};
 
 /// Which SCORM data model the LMS speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,6 +211,112 @@ pub const fn api_object(api: Api) -> &'static str {
     }
 }
 
+/// The most characters SCORM 1.2 keeps in one interaction value.
+const SHORT: usize = 255;
+
+/// The CMI elements recording one graded answer as interaction `n` (the
+/// LMS's `cmi.interactions._count`), in the order the data model wants them.
+///
+/// Identifiers are made from the words the learner saw, not internal ids,
+/// because the people who read LMS reports have nothing to look an id up in.
+/// `timestamp` is ISO 8601 and only 2004 takes it.
+pub fn interaction_values(api: Api, n: u32, q: &Question, answer: &Answer, grade: &Grade, text: &dyn Fn(&LocalizedString) -> String, timestamp: &str) -> Vec<(String, String)> {
+    let v2004 = api == Api::Scorm2004;
+    // Separators between answers, and between the two halves of a match.
+    let (and, to) = if v2004 { ("[,]", "[.]") } else { (",", ".") };
+    let name = |s: &LocalizedString| slug(&text(s), 60);
+    let list = |v: Vec<String>| v.join(and);
+    let pair = |a: String, b: String| format!("{a}{to}{b}");
+    let (kind, correct, given) = match (&q.kind, answer) {
+        (QuestionKind::MultipleChoice { choices, .. }, Answer::Choices(ids)) => (
+            "choice",
+            list(choices.iter().filter(|c| c.correct).map(|c| name(&c.text)).collect()),
+            list(ids.iter().filter_map(|i| choices.iter().find(|c| &c.id == i)).map(|c| name(&c.text)).collect()),
+        ),
+        (QuestionKind::TrueFalse { correct_answer }, Answer::TrueFalse(b)) => {
+            let word = |b: bool| if v2004 { b.to_string() } else { if b { "t" } else { "f" }.to_owned() };
+            ("true-false", word(*correct_answer), word(*b))
+        }
+        (QuestionKind::FillInBlank { accepted_answers, .. }, Answer::Text(t)) => ("fill-in", accepted_answers.first().map(|a| a.value.clone()).unwrap_or_default(), t.clone()),
+        (QuestionKind::Matching { pairs }, Answer::Pairs(m)) => {
+            let find = |id| pairs.iter().find(|p| &p.id == id);
+            (
+                "matching",
+                list(pairs.iter().map(|p| pair(name(&p.prompt), name(&p.matches))).collect()),
+                list(m.iter().filter_map(|(a, b)| Some(pair(name(&find(a)?.prompt), name(&find(b)?.matches)))).collect()),
+            )
+        }
+        (QuestionKind::DragDrop { items, zones }, Answer::Placement(m)) => {
+            let zone = |id: &str| zones.iter().find(|z| z.id == id).map(|z| name(&z.label)).unwrap_or_else(|| slug(id, 60));
+            (
+                "matching",
+                list(items.iter().map(|i| pair(name(&i.label), zone(&i.zone))).collect()),
+                list(m.iter().filter_map(|(a, b)| Some(pair(name(&items.iter().find(|i| &i.id == a)?.label), zone(b)))).collect()),
+            )
+        }
+        // 2004 takes a range as "min[:]max"; 1.2 only a single number.
+        (QuestionKind::Numeric { min, max }, Answer::Text(t)) => {
+            let pattern = match (v2004, min == max) {
+                (true, _) => format!("{}[:]{}", number_to(*min, 6), number_to(*max, 6)),
+                (false, true) => number_to(*min, 6),
+                (false, false) => String::new(),
+            };
+            ("numeric", pattern, t.trim().to_owned())
+        }
+        (QuestionKind::Sequence { items }, Answer::Choices(ids)) => (
+            "sequencing",
+            list(items.iter().map(|i| name(&i.label)).collect()),
+            list(ids.iter().filter_map(|id| items.iter().find(|i| &i.id == id)).map(|i| name(&i.label)).collect()),
+        ),
+        // An answer of the wrong shape is never graded.
+        _ => return Vec::new(),
+    };
+    let fit = |s: String| if v2004 { s } else { s.chars().take(SHORT).collect() };
+    let prompt = text(&q.base.prompt);
+    let short_id: String = q.base.id.as_str().chars().take(8).collect();
+    let mut out = Vec::new();
+    let mut set = |element: &str, value: String| out.push((format!("cmi.interactions.{n}.{element}"), value));
+    set("id", format!("{}_{short_id}", slug(&prompt, 60)));
+    set("type", kind.into());
+    if v2004 {
+        set("timestamp", timestamp.into());
+        set("description", plain(&prompt).chars().take(250).collect());
+    }
+    if !correct.is_empty() {
+        set("correct_responses.0.pattern", fit(correct));
+    }
+    set("weighting", number(grade.possible));
+    set(if v2004 { "learner_response" } else { "student_response" }, fit(given));
+    set("result", if grade.correct { "correct" } else if v2004 { "incorrect" } else { "wrong" }.into());
+    out
+}
+
+/// Text without its markup, spaces collapsed.
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => {
+                tag = false;
+                out.push(' ');
+            }
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `s` as an identifier an LMS accepts: letters and digits joined by `_`.
+fn slug(s: &str, max: usize) -> String {
+    let words = plain(s);
+    let joined = words.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
+    // Text with no ASCII letters at all still needs some identifier.
+    if joined.is_empty() { "item".into() } else { joined.chars().take(max).collect() }
+}
+
 fn number(n: f64) -> String {
     number_to(n, 2)
 }
@@ -361,6 +470,29 @@ mod tests {
         assert_eq!(session_time(Api::Scorm2004, 3_723_450.0), "PT1H2M3.45S");
         assert_eq!(session_time(Api::Scorm2004, -5.0), "PT0H0M0.00S");
         assert_eq!(session_time(Api::Scorm2004, f64::NAN), "PT0H0M0.00S");
+    }
+
+    #[test]
+    fn answers_are_recorded_in_each_versions_format() {
+        let q: Question = serde_json::from_value(serde_json::json!({
+            "id": uuid_str(1), "type": "multiple-choice", "prompt": { "en": "<p>What do you <b>do</b>?</p>" }, "allowMultiple": true,
+            "choices": [{ "id": uuid_str(2), "text": { "en": "Warn people" }, "correct": true }, { "id": uuid_str(3), "text": { "en": "Walk around it." } }] }))
+        .unwrap();
+        let answer = Answer::Choices(vec![Id::try_from(uuid_str(3)).unwrap(), Id::try_from(uuid_str(2)).unwrap()]);
+        let grade = Grade { correct: false, earned: 0.0, possible: 10.0, feedback: None };
+        let text = |s: &LocalizedString| s.resolve("en", "en").unwrap_or_default().to_owned();
+        let run = |api| interaction_values(api, 3, &q, &answer, &grade, &text, "2026-01-02T03:04:05Z");
+        let v = run(Api::Scorm12);
+        let at = |v: &[(String, String)], k: &str| v.iter().find(|(e, _)| e == &format!("cmi.interactions.3.{k}")).map(|(_, v)| v.clone());
+        assert!(v[0].1.starts_with("What_do_you_do_"), "{}", v[0].1);
+        assert_eq!(at(&v, "student_response").as_deref(), Some("Walk_around_it,Warn_people"));
+        assert_eq!(at(&v, "correct_responses.0.pattern").as_deref(), Some("Warn_people"));
+        assert_eq!(at(&v, "result").as_deref(), Some("wrong"));
+        assert_eq!(at(&v, "timestamp"), None);
+        let v = run(Api::Scorm2004);
+        assert_eq!(at(&v, "learner_response").as_deref(), Some("Walk_around_it[,]Warn_people"));
+        assert_eq!(at(&v, "result").as_deref(), Some("incorrect"));
+        assert_eq!(at(&v, "description").as_deref(), Some("What do you do ?"));
     }
 
     #[test]

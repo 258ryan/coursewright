@@ -94,7 +94,7 @@ pub enum Cmd {
 }
 
 /// Quiz layouts the Question menu offers.
-pub const QUESTION_LAYOUTS: [Layout; 5] = [Layout::MultipleChoice, Layout::TrueFalse, Layout::Matching, Layout::FillInBlank, Layout::DragDrop];
+pub const QUESTION_LAYOUTS: [Layout; 7] = [Layout::MultipleChoice, Layout::TrueFalse, Layout::Matching, Layout::FillInBlank, Layout::Numeric, Layout::Sequence, Layout::DragDrop];
 const CONTAINERS: [ContainerLayout; 3] = [ContainerLayout::Row, ContainerLayout::Column, ContainerLayout::Grid];
 #[cfg(test)]
 const WRAPS: [ContainerLayout; 2] = [ContainerLayout::Row, ContainerLayout::Column];

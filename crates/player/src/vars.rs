@@ -66,6 +66,7 @@ impl Variables {
             (SetOperator::Add, ScalarValue::Number(a), ScalarValue::Number(b)) => ScalarValue::Number(clamp(a + b)),
             (SetOperator::Subtract, ScalarValue::Number(a), ScalarValue::Number(b)) => ScalarValue::Number(clamp(a - b)),
             (SetOperator::Multiply, ScalarValue::Number(a), ScalarValue::Number(b)) => ScalarValue::Number(clamp(a * b)),
+            (SetOperator::Divide, ScalarValue::Number(a), ScalarValue::Number(b)) if *b != 0.0 => ScalarValue::Number(clamp(a / b)),
             (SetOperator::Add, ScalarValue::String(a), ScalarValue::String(b)) => {
                 ScalarValue::String(format!("{a}{b}").chars().take(scormcraft_core::limits::MAX_TEXT).collect())
             }

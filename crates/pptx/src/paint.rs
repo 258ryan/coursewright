@@ -58,6 +58,9 @@ pub struct Line {
     pub paint: Option<Paint>,
     pub dash: Option<BorderStyle>,
     pub arrows: bool,
+    /// Arrowheads at the line's start and end.
+    pub head: bool,
+    pub tail: bool,
 }
 
 pub fn read_line(ln: Node, pal: &Palette, ph: Option<Rgba>) -> Line {
@@ -72,6 +75,8 @@ pub fn read_line(ln: Node, pal: &Palette, ph: Option<Rgba>) -> Line {
         paint: read_fill(ln, pal, ph),
         dash,
         arrows: arrow("headEnd") || arrow("tailEnd"),
+        head: arrow("headEnd"),
+        tail: arrow("tailEnd"),
     }
 }
 
@@ -89,6 +94,8 @@ pub fn merge_lines(lines: &[Line]) -> Line {
             out.dash = l.dash;
         }
         out.arrows |= l.arrows;
+        out.head |= l.head;
+        out.tail |= l.tail;
     }
     out
 }

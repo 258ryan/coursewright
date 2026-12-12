@@ -24,6 +24,8 @@
   "Link": "Bağlantı",
   "Locked": "Kilitli",
   "Menu": "Menü",
+  "Move {item} down": "{item} öğesini aşağı taşı",
+  "Move {item} up": "{item} öğesini yukarı taşı",
   "Mute": "Sesi kapat",
   "Navigation is locked for now.": "Gezinme şu an kilitli.",
   "Next": "İleri",
