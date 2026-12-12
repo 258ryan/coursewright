@@ -2469,6 +2469,10 @@
           "description": "Milliseconds from slide start.",
           "format": "double",
           "type": "number"
+        },
+        "waitForClick": {
+          "description": "Wait here until the learner clicks the slide or presses Next, like a\nPowerPoint \"on click\" animation step.",
+          "type": "boolean"
         }
       },
       "required": [

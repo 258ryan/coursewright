@@ -532,9 +532,12 @@ fn entrance_animations_become_timeline_entries_on_the_right_blocks() {
     let tl = slide.base.timeline.as_ref().expect("timeline");
     let ids: Vec<_> = slide.base.blocks.iter().map(|b| b.base.id.clone()).collect();
     assert_eq!(tl.entries.len(), 2);
-    assert_eq!((tl.entries[0].object_id.clone(), tl.entries[0].animation, tl.entries[0].start_time, tl.entries[0].duration), (ids[0].clone(), AnimationType::FadeIn, 0.0, 500.0));
-    assert_eq!((tl.entries[1].object_id.clone(), tl.entries[1].animation, tl.entries[1].start_time), (ids[1].clone(), AnimationType::SlideRight, 500.0));
-    close(tl.duration, 1500.0);
+    assert_eq!((tl.entries[0].object_id.clone(), tl.entries[0].animation, tl.entries[0].start_time, tl.entries[0].duration), (ids[0].clone(), AnimationType::FadeIn, 2.0, 500.0));
+    assert_eq!((tl.entries[1].object_id.clone(), tl.entries[1].animation, tl.entries[1].start_time), (ids[1].clone(), AnimationType::SlideRight, 504.0));
+    close(tl.duration, 1504.0);
+    // One wait per click step; the step with only an emphasis effect adds none.
+    let waits: Vec<_> = tl.cue_points.iter().map(|c| (c.time, c.wait_for_click)).collect();
+    assert_eq!(waits, [(1.0, true), (503.0, true)]);
     assert!(notes_have(&got, "emphasis effects are not supported"));
 }
 

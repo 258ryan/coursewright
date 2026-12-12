@@ -564,6 +564,10 @@ pub struct CuePoint {
     /// Pause until the learner resumes.
     #[serde(default)]
     pub pause_timeline: bool,
+    /// Wait here until the learner clicks the slide or presses Next, like a
+    /// PowerPoint "on click" animation step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait_for_click: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }

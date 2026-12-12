@@ -68,6 +68,8 @@ pub const MAX_CHAIN_CONDITIONS: usize = 20_000;
 pub enum Input {
     Start,
     Next,
+    /// A click on the slide: starts the click step being waited for, if any.
+    Continue,
     Prev,
     /// The learner picked a slide from the menu or seekbar.
     GoToSlide { slide_id: Id },
@@ -423,6 +425,12 @@ impl Player {
                 if !self.state.started {
                     self.state.started = true;
                     self.enter(self.state.position, 0, &mut fx, &mut queue);
+                }
+            }
+            Input::Next if self.click_step(&mut fx) => {}
+            Input::Continue => {
+                if self.waiting_for_click() {
+                    self.set_paused(false, &mut fx);
                 }
             }
             Input::Next => {
@@ -855,7 +863,7 @@ impl Player {
         crossed.sort_by(|a, b| a.time.total_cmp(&b.time));
         for cue in crossed {
             queue.push_back((TriggerEvent::TimelineReach { cue_point_id: Some(cue.id.clone()), time: None, layer_id: None }, 0));
-            if cue.pause_timeline {
+            if cue.pause_timeline || cue.wait_for_click {
                 self.state.paused = true;
                 fx.push(Effect::TimelinePaused);
                 return cue.time;
@@ -1304,6 +1312,33 @@ impl Player {
             TriggerAction::LockNavigation { direction } => self.set_lock(*direction, true, fx),
             TriggerAction::UnlockNavigation { direction } => self.set_lock(*direction, false, fx),
         }
+    }
+
+    /// Whether the timeline is stopped at a cue that waits for a click.
+    pub fn waiting_for_click(&self) -> bool {
+        let at = self.state.slide_ms;
+        let cues = self.current_slide().base.timeline.as_ref().map(|t| t.cue_points.as_slice()).unwrap_or(&[]);
+        self.state.paused && cues.iter().any(|c| c.wait_for_click && c.time == at)
+    }
+
+    /// Use a press of Next on the slide's next click step, if it has one:
+    /// start the step being waited for, or else finish what is playing and
+    /// wait at the following step. False once every step has been shown.
+    fn click_step(&mut self, fx: &mut Vec<Effect>) -> bool {
+        if self.state.lightbox.is_some() {
+            return false;
+        }
+        if self.waiting_for_click() {
+            self.set_paused(false, fx);
+            return true;
+        }
+        let at = self.state.slide_ms;
+        let cues = self.current_slide().base.timeline.as_ref().map(|t| t.cue_points.as_slice()).unwrap_or(&[]);
+        let next = cues.iter().filter(|c| c.wait_for_click && c.time > at).map(|c| c.time).min_by(f64::total_cmp);
+        let Some(time) = next else { return false };
+        self.state.slide_ms = time;
+        self.set_paused(true, fx);
+        true
     }
 
     fn set_paused(&mut self, paused: bool, fx: &mut Vec<Effect>) {

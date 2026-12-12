@@ -1457,3 +1457,30 @@ fn an_enormous_slide_with_a_state_listener_stops_the_chain_early() {
     assert!(started.elapsed().as_secs_f64() < 1.0, "took {:?}", started.elapsed());
     assert!(fx.iter().any(|e| matches!(e, Effect::TriggerLimit { .. })));
 }
+
+#[test]
+fn next_and_clicks_step_through_on_click_cues_before_leaving_the_slide() {
+    let cue = |n: u32, at: u32| json!({ "id": id(n), "time": at, "waitForClick": true });
+    let c = course(
+        vec![
+            slide(10, json!({ "timeline": { "duration": 5000, "cuePoints": [cue(60, 1), cue(61, 2000)] } })),
+            slide(11, json!({})),
+        ],
+        json!({}),
+    );
+    let mut p = Player::new(c, 1);
+    p.handle(Input::Start);
+    p.handle(Input::Tick { ms: 100.0 });
+    assert_eq!(p.state().slide_ms, 1.0, "waits for the first click");
+    assert!(p.handle(Input::Continue).contains(&Effect::TimelineResumed));
+    p.handle(Input::Tick { ms: 100.0 });
+    // Next while a step is playing finishes it and waits at the following one.
+    p.handle(Input::Next);
+    assert_eq!(p.state().slide_ms, 2000.0);
+    // Next while waiting starts the step, without leaving the slide.
+    assert!(entered(&p.handle(Input::Next)).is_empty());
+    p.handle(Input::Tick { ms: 100.0 });
+    // A click with nothing to wait for does nothing; Next now leaves.
+    assert!(p.handle(Input::Continue).is_empty());
+    assert_eq!(entered(&p.handle(Input::Next)), [iid(11)]);
+}

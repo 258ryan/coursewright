@@ -949,6 +949,8 @@ fn Viewport(stage: StageSize, slide_id: Id, transition: Option<SlideTransition>,
                 class: "scormcraft-viewport reflow",
                 // Which slide is on show, for a review copy's comment layer.
                 "data-slide-id": "{slide_id}",
+                // Starts a waiting "on click" animation step; otherwise nothing.
+                onclick: move |_| ctl.send(Input::Continue),
                 onpointerdown: swipe_down,
                 onpointerup: swipe_up,
                 onresize: move |e| {
@@ -972,6 +974,8 @@ fn Viewport(stage: StageSize, slide_id: Id, transition: Option<SlideTransition>,
         div {
             class: "scormcraft-viewport",
             "data-slide-id": "{slide_id}",
+            // Starts a waiting "on click" animation step; otherwise nothing.
+            onclick: move |_| ctl.send(Input::Continue),
             onpointerdown: swipe_down,
             onpointerup: swipe_up,
             onresize: move |e| {

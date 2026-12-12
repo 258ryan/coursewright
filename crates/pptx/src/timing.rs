@@ -112,6 +112,8 @@ pub struct Effect {
 #[derive(Debug, Default)]
 pub struct Animations {
     pub effects: Vec<Effect>,
+    /// Times at which the slide waits for a click before playing on.
+    pub clicks: Vec<f64>,
     /// Effects that could not be mapped, described for the import notes.
     pub unsupported: Vec<String>,
 }
@@ -127,6 +129,14 @@ pub fn read_animations(root: Node) -> Animations {
     let mut cursor = 0.0_f64;
     for click in nested(main, "par") {
         let Some(click_ctn) = xml::child(click, "cTn") else { continue };
+        // A step the presenter starts by clicking waits for the learner too.
+        // It sits 1ms before its first effect, so nothing shows early.
+        let on_click = click_ctn.descendants().any(|c| xml::is(c, "cTn") && xml::attr(c, "nodeType") == Some("clickEffect"));
+        let wait_at = cursor + 1.0;
+        if on_click {
+            cursor = wait_at + 1.0;
+        }
+        let shown = out.effects.len();
         let mut group_end = cursor;
         for sub in nested(click_ctn, "par") {
             let Some(sub_ctn) = xml::child(sub, "cTn") else { continue };
@@ -150,7 +160,17 @@ pub fn read_animations(root: Node) -> Animations {
                 }
             }
         }
-        cursor = group_end;
+        if on_click {
+            if out.effects.len() > shown {
+                out.clicks.push(wait_at);
+                cursor = group_end;
+            } else {
+                // Nothing in the step could be imported: don't stop for it.
+                cursor = wait_at - 1.0;
+            }
+        } else {
+            cursor = group_end;
+        }
     }
     out
 }
@@ -280,8 +300,15 @@ mod tests {
         let got: Vec<_> = a.effects.iter().map(|e| (e.spid, e.animation, e.start_ms, e.duration_ms)).collect();
         assert_eq!(
             got,
-            [(4, AnimationType::FadeIn, 0.0, 500.0), (5, AnimationType::SlideRight, 750.0, 1000.0), (6, AnimationType::FadeIn, 1750.0, 0.0)]
+            [(4, AnimationType::FadeIn, 2.0, 500.0), (5, AnimationType::SlideRight, 754.0, 1000.0), (6, AnimationType::FadeIn, 1756.0, 0.0)]
         );
+    }
+
+    #[test]
+    fn each_click_step_waits_and_automatic_steps_do_not() {
+        let a = timing(&[effect(10, "entr", 0, "afterEffect", 4, 0, 500), effect(10, "entr", 0, "clickEffect", 5, 0, 500), effect(5, "emph", 0, "clickEffect", 6, 0, 500)]);
+        assert_eq!(a.clicks, [501.0]);
+        assert_eq!(a.effects.iter().map(|e| e.start_ms).collect::<Vec<_>>(), [0.0, 502.0]);
     }
 
     #[test]

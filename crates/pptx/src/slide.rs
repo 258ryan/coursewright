@@ -2,7 +2,7 @@
 //! transition, animations and links, assembled into a SCORMCraft slide.
 
 use scormcraft_core::schema::{
-    is_safe_action_target, Background, BackgroundFit, BackgroundLayer, BackgroundStack, Block, LayerCommon, LinkTarget, Timeline, TimelineEntry, Trigger,
+    is_safe_action_target, Background, BackgroundFit, BackgroundLayer, BackgroundStack, Block, CuePoint, LayerCommon, LinkTarget, Timeline, TimelineEntry, Trigger,
     TriggerAction, TriggerEvent,
 };
 use scormcraft_core::Id;
@@ -265,7 +265,7 @@ fn timeline(anim: &timing::Animations, shape_ids: &std::collections::HashMap<u32
         return None;
     }
     let end = entries.iter().map(|e| e.start_time + e.duration).fold(0.0, f64::max);
-    Some(Timeline { duration: end, entries, cue_points: Vec::new(), auto_advance: false, looping: false })
+    Some(Timeline { duration: end, entries, cue_points: anim.clicks.iter().map(|&time| CuePoint { id: Id::new(), time, pause_timeline: false, wait_for_click: true, label: None }).collect(), auto_advance: false, looping: false })
 }
 
 /// Click triggers for the links collected from shapes and text.

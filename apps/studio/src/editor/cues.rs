@@ -39,7 +39,7 @@ pub fn CueLabel(count: usize, visible_ms: f64) -> Element {
                 "aria-label": tr("Add a cue point at the playhead"),
                 onclick: move |_| {
                     let at = snap(ui.playhead.peek().unwrap_or(0.0)).min(visible_ms);
-                    let cue = CuePoint { id: Id::new(), time: at, pause_timeline: false, label: Some(format!("Cue {}", count + 1)) };
+                    let cue = CuePoint { id: Id::new(), time: at, pause_timeline: false, wait_for_click: false, label: Some(format!("Cue {}", count + 1)) };
                     patch_scope(doc, "cue.add", move |scope| scope.timeline.get_or_insert_with(Timeline::default).cue_points.push(cue));
                     doc.seal();
                 },
@@ -67,7 +67,7 @@ pub fn CueRow(cues: Vec<CuePoint>, pps: f64, visible_ms: f64) -> Element {
 
     let add = move |e: PointerEvent| {
         let at = snap(e.element_coordinates().x / pps * 1000.0).min(visible_ms);
-        let cue = CuePoint { id: Id::new(), time: at, pause_timeline: false, label: Some(format!("Cue {}", count + 1)) };
+        let cue = CuePoint { id: Id::new(), time: at, pause_timeline: false, wait_for_click: false, label: Some(format!("Cue {}", count + 1)) };
         let id = cue.id.clone();
         patch_scope(doc, "cue.add", move |scope| scope.timeline.get_or_insert_with(Timeline::default).cue_points.push(cue));
         doc.seal();
