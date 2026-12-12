@@ -21,3 +21,9 @@ publisher = "SCORMCraft"
 icon = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"]
 short_description = "Course authoring, built like a design tool."
 category = "Education"
+
+# Windows 10 LTSC and some stripped-down installs have no WebView2, which draws
+# the window: without it the app exits without a word. The setup program (not
+# the .msi, which dx leaves it out of) installs it, and runs without admin.
+[bundle.windows]
+webview_install_mode = { EmbedBootstrapper = { silent = true } }

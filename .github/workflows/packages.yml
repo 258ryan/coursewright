@@ -1,4 +1,4 @@
-# Builds the Windows installer and the Linux AppImage. Download them from the
+# Builds the Windows setup program and the Linux AppImage. Download them from the
 # "latest-build" release.
 name: Packages
 
@@ -25,9 +25,9 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            type: msi
-            file: Coursewright-windows-x64.msi
-            built: "*.msi"
+            type: nsis
+            file: Coursewright-windows-x64-setup.exe
+            built: "*-setup.exe"
           - os: ubuntu-24.04
             type: appimage
             file: Coursewright-linux-x86_64.AppImage
