@@ -125,6 +125,7 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
         stage: story.stage.unwrap_or((960.0, 540.0)),
         scene_ids: Vec::new(),
         scene_at: 0,
+        masters: Vec::new(),
         slide_names: summary_names(pkg),
         slide_media: Vec::new(),
         stand_ins: HashMap::new(),
@@ -220,6 +221,9 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
         "variables": variables,
         "player": player,
     });
+    if !sh.masters.is_empty() {
+        course["slideMasters"] = json!(sh.masters.iter().map(|(_, m)| m).collect::<Vec<_>>());
+    }
     if let Some(p) = story.pass_score {
         course["scoring"] = json!({ "passingScore": p });
     }
@@ -281,7 +285,7 @@ fn general_notes(sh: &mut Shared, story: &Story, pkg: &Package, texts: &[Vec<Str
         sh.notes.add(format!("{} slides in question banks were not imported.", story.bank_slides));
     }
     if pkg.paths_under("story/slideMasters/").next().is_some() {
-        sh.notes.add("Slide masters were not imported as masters: each slide and layer shows its layout's objects (and its master's, where the master shows them), locked, behind its own; masters' plain background colours, colours and fonts came over.");
+        sh.notes.add("Slide masters: layout objects that only decorate (logos, bars, headings) are kept in one, so edit it to change every slide that uses it. Layout objects with triggers, states or animations are copied onto each slide, locked.");
     }
     let themed = texts.iter().flatten().any(|t| t.contains("schemeClr") || t.contains("=&quot;dk") || t.contains("=&quot;lt") || t.contains("=&quot;accent"));
     if themed && master_schemes(pkg).is_empty() {

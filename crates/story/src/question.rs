@@ -201,6 +201,7 @@ mod tests {
             stage: (960.0, 540.0),
             scene_ids: Vec::new(),
             scene_at: 0,
+            masters: Vec::new(),
             slide_names: HashMap::new(),
             slide_media: Vec::new(),
             stand_ins: HashMap::new(),

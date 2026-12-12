@@ -105,6 +105,9 @@
         "flip",
         "typewriter",
         "wipe",
+        "wipeOut",
+        "randomBarsIn",
+        "randomBarsOut",
         "blur",
         "grow",
         "shrink",
@@ -5591,7 +5594,6 @@
       "type": "object"
     },
     "SlideAudio": {
-      "description": "A slide's voiceover: a recording per language, its subtitles, and, when\nit was generated rather than recorded, how.",
       "properties": {
         "autoplay": {
           "default": true,
@@ -5636,6 +5638,11 @@
             }
           },
           "type": "object"
+        },
+        "startMs": {
+          "description": "When on the slide's timeline the voiceover begins, in ms.",
+          "format": "double",
+          "type": "number"
         }
       },
       "required": [
@@ -7305,6 +7312,19 @@
           "properties": {
             "type": {
               "const": "restartCourse",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Go back to the first question with the answers still showing.",
+          "properties": {
+            "type": {
+              "const": "reviewQuiz",
               "type": "string"
             }
           },

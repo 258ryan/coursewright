@@ -47,6 +47,9 @@ pub struct Shared<'p> {
     pub assets: AssetSink,
     pub notes: Notes,
     pub locale: LocaleKey,
+    /// The slide masters built from layouts, and which layout (document,
+    /// master shown, how many objects) each came from.
+    pub masters: Vec<((usize, bool, usize), scormcraft_core::schema::SlideMaster)>,
     /// Author variables by Storyline guid.
     pub vars: HashMap<String, (Id, VarType)>,
     /// SCORMCraft slide ids by Storyline slide guid.
@@ -248,7 +251,6 @@ pub struct Scope<'d> {
     pub exclude: HashSet<String>,
     /// The first narration on the slide itself.
     pub audio: Option<SlideAudio>,
-    pub audio_start_ms: f64,
     /// What a "click anywhere on the slide" trigger waits for.
     pub anywhere: scormcraft_core::Id,
     /// The slide layout's placeholders by guid: an object filling one

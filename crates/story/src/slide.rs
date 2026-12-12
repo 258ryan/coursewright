@@ -15,6 +15,8 @@ use crate::text;
 use crate::trigger;
 use crate::xml::{attr, child, children, duration_ms, flag, guid, num};
 
+/// Most slide masters a course holds.
+const MAX_MASTERS: usize = 50;
 /// Most triggers SCORMCraft keeps on one slide.
 const MAX_TRIGGERS: usize = 200;
 /// Most layers SCORMCraft keeps on one slide.
@@ -120,10 +122,19 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
 
     let frame = Frame { origin: (0.0, 0.0), layer: None, depth: 0, flattened: 0, len_ms: len };
     let mut entries: Vec<TimelineEntry> = Vec::new();
+    let mut master_id = None;
     let mut blocks = match layout {
         Some(l) => {
             let show = root.attribute("showMasterSp") != Some("false");
-            let (key, b) = ((std::ptr::from_ref(l.node.document()) as usize, show), behind(l, show));
+            let (key, mut b) = ((std::ptr::from_ref(l.node.document()) as usize, show), behind(l, show));
+            // What the layout only draws, under everything else, is kept
+            // once, as a slide master.
+            let page = root.document().input_text();
+            let (fixed, rest, which) = split_off_decoration(&b, page);
+            master_id = master_of(sh, &mut sc, l, (key.0, key.1, which), &fixed, &frame);
+            if master_id.is_some() {
+                b = rest;
+            }
             if sh.spend_layout(key, b.len()) {
                 let made = shapes::convert_list(sh, &mut sc, &b, &frame, &mut entries);
                 sh.charge_layout(key, made)
@@ -197,6 +208,7 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     }
 
     let mut base = base(id, name);
+    base.slide_master_id = master_id;
     base.blocks = blocks;
     base.freeform_interaction = picks;
     base.layers = layers;
@@ -204,9 +216,6 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     base.duration = (len > 0.0 && len <= MAX_SLIDE_MS).then_some(len);
     base.timeline = (!entries.is_empty()).then(|| Timeline { duration: len.min(MAX_SLIDE_MS), entries, ..Timeline::default() });
     base.audio = sc.audio.take();
-    if base.audio.is_some() && sc.audio_start_ms > 0.0 {
-        sh.notes.count("narration that starts partway into a slide plays from the start of the slide");
-    }
     base.notes = child(root, "note").and_then(|n| n.text()).and_then(text::plain_of).map(|t| t.chars().take(scormcraft_core::limits::MAX_TEXT).collect());
     // The slide's own background, or else the colour its layout paints.
     base.background = own_background(sh, root).or_else(|| {
@@ -463,6 +472,73 @@ fn lay_under(sh: &Shared, blocks: &mut Vec<scormcraft_core::schema::Block>, id: 
     under.base.layer_order = 0;
     under.base.cursor = Some(scormcraft_core::schema::Cursor::Pointer);
     blocks.insert(0, under);
+}
+
+/// A layout's objects parted into those a master can hold and those each
+/// slide needs a copy of, with a number saying which were taken. A master is
+/// drawn under the slide, so an object also stays if it overlaps one beneath
+/// it that stays.
+fn split_off_decoration<'d>(objects: &[Node<'d, 'd>], page: &str) -> (Vec<Node<'d, 'd>>, Vec<Node<'d, 'd>>, usize) {
+    use std::hash::{Hash, Hasher};
+    let bounds = |n: Node| {
+        let l = child(n, "loc")?;
+        Some((num(l, "l")?, num(l, "t")?, num(l, "r")?, num(l, "b")?))
+    };
+    let (mut fixed, mut rest) = (Vec::new(), Vec::new());
+    let mut staying: Vec<Option<(f64, f64, f64, f64)>> = Vec::new();
+    let mut which = std::collections::hash_map::DefaultHasher::new();
+    for (i, &n) in objects.iter().enumerate() {
+        let at = bounds(n);
+        let covers = staying.iter().any(|s| match (s, at) {
+            (Some(s), Some(a)) => a.0 < s.2 && s.0 < a.2 && a.1 < s.3 && s.1 < a.3,
+            _ => true,
+        });
+        if !covers && only_drawn(n, page) {
+            i.hash(&mut which);
+            fixed.push(n);
+        } else {
+            staying.push(at);
+            rest.push(n);
+        }
+    }
+    (fixed, rest, which.finish() as usize)
+}
+
+/// Whether a layout object is only ever looked at: nothing on the slide
+/// changes it and it does nothing itself, so one copy serves every slide.
+fn only_drawn(n: Node, page: &str) -> bool {
+    let tag = n.tag_name().name();
+    let kind = matches!(tag, "pic" | "svgimage" | "textBox" | "rect" | "roundRect" | "oval" | "ellipse" | "line" | "importedVector" | "triangle" | "rightTriangle") || crate::preset::is_preset(tag);
+    kind && n.attribute("g").is_some_and(|g| !g.is_empty() && !page.contains(g))
+        && shapes::timing(n).is_none_or(|t| t.start_ms == 0.0 && t.until_end)
+        && !n.descendants().any(|d| match d.tag_name().name() {
+            "trig" | "state" => true,
+            "entr" | "exit" => d.children().any(|c| c.is_element()),
+            "hLink" => d.attribute("enabled") == Some("true"),
+            "plain" => d.text().is_some_and(|t| t.contains('%')),
+            _ => false,
+        })
+}
+
+/// The master holding `objects`, made the first time a slide asks for it.
+fn master_of<'d>(sh: &mut Shared, sc: &mut Scope<'d>, layout: &Layout<'d>, key: (usize, bool, usize), objects: &[Node<'d, 'd>], frame: &Frame) -> Option<Id> {
+    if objects.is_empty() {
+        return None;
+    }
+    if let Some((_, made)) = sh.masters.iter().find(|(k, _)| *k == key) {
+        return Some(made.id.clone());
+    }
+    if sh.masters.len() >= MAX_MASTERS {
+        return None;
+    }
+    let mut blocks = shapes::convert_list(sh, sc, objects, frame, &mut Vec::new());
+    truncate(sh, &mut blocks, "objects on a slide master");
+    let id = Id::with_prefix("master");
+    let name = attr(layout.node, "name").filter(|n| !n.trim().is_empty()).map_or_else(|| format!("Layout {}", sh.masters.len() + 1), str::to_owned);
+    let name = name.chars().take(scormcraft_core::limits::MAX_NAME).collect();
+    let master = scormcraft_core::schema::SlideMaster { id: id.clone(), name, blocks, background: None, a11y: None, placeholders: Vec::new() };
+    sh.masters.push((key, master));
+    Some(id)
 }
 
 /// What the slide itself paints behind its objects: a picture, a colour, or a

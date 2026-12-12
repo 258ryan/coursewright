@@ -303,13 +303,7 @@ fn animations(sh: &mut Shared, n: Node, id: &scormcraft_core::Id, t: Option<Timi
         let exit = phase.tag_name().name() == "exit";
         for effect in phase.children().filter(|c| c.is_element()) {
             let name = effect.tag_name().name();
-            // No wipe out or random effect here: the nearest is a fade.
-            let faded = matches!((exit, name), (true, "wipe") | (_, "random"));
-            if faded {
-                sh.notes.count(format!("{} effect \"{name}\" became a fade", if exit { "exit" } else { "entrance" }));
-            }
-            let stand_in = faded.then_some(if exit { AnimationType::FadeOut } else { AnimationType::FadeIn });
-            let Some(kind) = stand_in.or_else(|| effect_kind(exit, name, effect.attribute("dir").unwrap_or_default())) else {
+            let Some(kind) = effect_kind(exit, name, effect.attribute("dir").unwrap_or_default()) else {
                 sh.notes.count(format!("{} effect \"{name}\" has no match in SCORMCraft and was dropped", if exit { "exit" } else { "entrance" }));
                 continue;
             };
@@ -353,6 +347,10 @@ fn effect_kind(exit: bool, name: &str, dir: &str) -> Option<AnimationType> {
         (false, "grow" | "growShrink") => A::Grow,
         (true, "shrink" | "growShrink") => A::Shrink,
         (false, "wipe") => A::Wipe,
+        (true, "wipe") => A::WipeOut,
+        // Storyline's "random bars".
+        (false, "random" | "randomBars") => A::RandomBarsIn,
+        (true, "random" | "randomBars") => A::RandomBarsOut,
         (false, "bounce") => A::BounceIn,
         (false, "spin" | "spinGrow" | "growTurn") => A::SpinIn,
         (true, "spin" | "spinGrow" | "growTurn") => A::SpinOut,
@@ -1471,7 +1469,7 @@ fn sound<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, geo: &Geo,
                 audio.generated.insert(sh.locale.clone(), GeneratedVoice { engine: "elevenlabs".into(), voice, speed: 1.0, text: tts.text.clone() });
             }
         }
-        sc.audio_start_ms = timing.map_or(0.0, |t| t.start_ms);
+        audio.start_ms = timing.map_or(0.0, |t| t.start_ms).min(MAX_AUDIO_MS);
         sc.audio = Some(audio);
         return None;
     }

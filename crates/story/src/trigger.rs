@@ -208,6 +208,7 @@ fn actions(sh: &mut Shared, sc: &Scope, owner: &Owner, data: Node, changed: Opti
             vec![TriggerAction::OpenLightbox { slide_id: id }]
         }
         "restartProject" => vec![TriggerAction::RestartCourse],
+        "ReviewQuizSL" => vec![TriggerAction::ReviewQuiz],
         "showSubSlide" | "hideSubSlide" => {
             let showing = action == "showSubSlide";
             let target = child(data, "sldLayer").and_then(|l| guid(l, if showing { "showG" } else { "hideG" }));
@@ -489,6 +490,7 @@ mod tests {
             stage: (960.0, 540.0),
             scene_ids: Vec::new(),
             scene_at: 0,
+            masters: Vec::new(),
             slide_names: HashMap::new(),
             slide_media: Vec::new(),
             stand_ins: HashMap::new(),

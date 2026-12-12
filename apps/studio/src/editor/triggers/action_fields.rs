@@ -105,6 +105,7 @@ fn kind_fields(action: &TriggerAction, l: &Lookup, set: Callback<TriggerAction>)
         | TriggerAction::ResumeTimeline
         | TriggerAction::RestartTimeline
         | TriggerAction::RestartCourse
+        | TriggerAction::ReviewQuiz
         | TriggerAction::ExitCourse => rsx! {},
     }
 }

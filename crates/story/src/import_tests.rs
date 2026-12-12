@@ -116,7 +116,7 @@ fn narration_becomes_slide_audio_with_captions_and_its_script() {
     let file = got.assets.iter().find(|x| x.placeholder == a.src[&en].as_str()).unwrap();
     assert_eq!((file.mime_type.as_str(), file.bytes.as_slice()), ("audio/mpeg", AUDIO));
     assert!(w.all_blocks().iter().all(|b| !matches!(b.kind, BlockKind::Audio { .. })), "the narration is not also a block");
-    assert!(has_note(&got, "starts partway"));
+    assert!(a.start_ms > 0.0, "it starts partway into the slide, as in the file");
     assert!(has_note(&got, "ElevenLabs"));
     assert!(VTT.contains("Hello there"));
 }
@@ -202,7 +202,8 @@ fn a_tile_says_what_its_normal_state_says_centred_when_unset() {
     assert!(words.contains("Second tile") && !words.contains("First tile"), "{words}");
     assert_eq!(style.vertical_align, scormcraft_core::schema::VerticalAlign::Center, "a shape centres its words unless it says otherwise");
     assert!(matches!(block(w, "Panel").kind, BlockKind::Shape { .. }), "a Normal state with no words draws none");
-    let BlockKind::Text { style, .. } = &block(w, "Note").kind else { panic!() };
+    let note = got.course.slide_masters.iter().flat_map(|m| &m.blocks).find(|b| b.base.name.as_deref() == Some("Note")).expect("plain words go in the master");
+    let BlockKind::Text { style, .. } = &note.kind else { panic!() };
     assert_eq!(style.vertical_align, scormcraft_core::schema::VerticalAlign::Top, "a text box starts at the top");
 }
 
@@ -219,15 +220,15 @@ fn a_slides_layout_objects_show_behind_it_locked_and_placeholders_do_not() {
     })
     .unwrap();
     let w = welcome(&got.course);
-    let panel = block(w, "Side panel");
-    assert!(panel.base.locked, "the layout's objects can't be moved on the slide");
+    // Objects that are only looked at go into a slide master the slide uses.
+    let master = got.course.slide_masters.iter().find(|m| Some(&m.id) == w.base.slide_master_id.as_ref()).expect("a slide master");
+    let drawn = |name: &str| master.blocks.iter().find(|b| b.base.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no master block {name}"));
+    let panel = drawn("Side panel");
     assert_eq!(panel.base.fill.as_ref().map(|c| c.as_str()), Some("#44546a"));
-    assert!(w.base.blocks.iter().all(|b| b.base.name.as_deref() != Some("Title placeholder")));
-    let tri = block(w, "Right Triangle");
+    assert!(w.base.blocks.iter().chain(&master.blocks).all(|b| b.base.name.as_deref() != Some("Title placeholder")));
+    let tri = drawn("Right Triangle");
     assert!(matches!(tri.kind, BlockKind::Shape { shape: scormcraft_core::schema::ShapeKind::RightTriangle, .. }));
     assert_eq!(tri.base.rotation, 90.0);
-    // Behind everything the slide has.
-    assert!(w.base.blocks.iter().filter(|b| b.base.id != panel.base.id).all(|b| b.base.layer_order > panel.base.layer_order));
     assert!(got.course.check().is_ok());
 }
 

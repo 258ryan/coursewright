@@ -53,13 +53,14 @@ pub enum ActionKind {
     MoveAlongPath,
     OpenLightbox,
     RestartCourse,
+    ReviewQuiz,
 }
 
 use ActionKind as A;
 
 /// The action picker's groups, in order.
 pub const ACTION_GROUPS: [(&str, &[ActionKind]); 7] = [
-    (mark("Navigation"), &[A::NextSlide, A::PrevSlide, A::GoToSlide, A::GoToScene, A::OpenLightbox, A::LockNavigation, A::UnlockNavigation, A::RestartCourse, A::ExitCourse]),
+    (mark("Navigation"), &[A::NextSlide, A::PrevSlide, A::GoToSlide, A::GoToScene, A::OpenLightbox, A::LockNavigation, A::UnlockNavigation, A::RestartCourse, A::ReviewQuiz, A::ExitCourse]),
     (mark("Layers"), &[A::ShowLayer, A::HideLayer, A::ToggleLayer]),
     (mark("Media"), &[A::PlayMedia, A::PauseMedia, A::StopMedia, A::PlayAudio]),
     (mark("Timeline"), &[A::PauseTimeline, A::ResumeTimeline, A::RestartTimeline]),
@@ -98,6 +99,7 @@ impl ActionKind {
             A::MoveAlongPath => ("move-along-path", mark("Move an object along its path")),
             A::OpenLightbox => ("open-lightbox", mark("Show a slide in a lightbox")),
             A::RestartCourse => ("restart-course", mark("Restart the course")),
+            A::ReviewQuiz => ("review-quiz", mark("Review the quiz")),
         }
     }
 
@@ -133,6 +135,7 @@ impl ActionKind {
             TriggerAction::MoveAlongPath { .. } => A::MoveAlongPath,
             TriggerAction::OpenLightbox { .. } => A::OpenLightbox,
             TriggerAction::RestartCourse => A::RestartCourse,
+            TriggerAction::ReviewQuiz => A::ReviewQuiz,
         }
     }
 
@@ -186,6 +189,7 @@ impl ActionKind {
             A::MoveAlongPath => TriggerAction::MoveAlongPath { path_id: l.paths().first().map(|(id, _)| id.clone()).unwrap_or_else(unset) },
             A::OpenLightbox => TriggerAction::OpenLightbox { slide_id: slide_id() },
             A::RestartCourse => TriggerAction::RestartCourse,
+            A::ReviewQuiz => TriggerAction::ReviewQuiz,
         }
     }
 }
@@ -362,7 +366,7 @@ mod tests {
     #[test]
     fn every_kind_has_a_unique_key_that_round_trips() {
         let actions: Vec<_> = ACTION_GROUPS.iter().flat_map(|(_, k)| k.iter().copied()).collect();
-        assert_eq!(actions.len(), 26);
+        assert_eq!(actions.len(), 27);
         for k in &actions {
             assert_eq!(ActionKind::from_key(k.info().0), Some(*k));
         }

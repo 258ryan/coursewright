@@ -415,6 +415,9 @@ pub enum AnimationType {
     Flip,
     Typewriter,
     Wipe,
+    WipeOut,
+    RandomBarsIn,
+    RandomBarsOut,
     Blur,
     Grow,
     Shrink,
@@ -814,6 +817,8 @@ pub enum TriggerAction {
     /// to how they began, and the first slide plays. What has been reported
     /// to the LMS (completion, pass or fail) stands.
     RestartCourse,
+    /// Go back to the first question with the answers still showing.
+    ReviewQuiz,
 }
 
 static CLASS_RX: std::sync::LazyLock<regex::Regex> =

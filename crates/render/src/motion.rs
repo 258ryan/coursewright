@@ -90,18 +90,34 @@ impl Frame {
 /// Animations that bring a block in: it is hidden before they start.
 fn is_entrance(a: AnimationType) -> bool {
     use AnimationType::*;
-    matches!(a, FadeIn | SlideLeft | SlideRight | SlideUp | SlideDown | ZoomIn | BounceIn | Typewriter | Wipe | Blur | Grow | Flip | SpinIn)
+    matches!(a, FadeIn | SlideLeft | SlideRight | SlideUp | SlideDown | ZoomIn | BounceIn | Typewriter | Wipe | RandomBarsIn | Blur | Grow | Flip | SpinIn)
 }
 
 /// The size Grow starts from and Shrink ends at.
 const GROW_FROM: f64 = 0.6;
+
+/// Horizontal bars showing `shown` (0..=1) of each of twelve strips, opening
+/// in an uneven order.
+fn bars(shown: f64) -> String {
+    const LEAD: [f64; 12] = [0.3, 0.0, 0.45, 0.15, 0.5, 0.05, 0.35, 0.2, 0.4, 0.1, 0.25, 0.0];
+    let strip = 100.0 / 12.0;
+    let mut points = vec!["0% 0%".to_owned()];
+    for (i, lead) in LEAD.iter().enumerate() {
+        let open = ((shown - lead * (1.0 - shown)) / (1.0 - lead * (1.0 - shown))).clamp(0.0, 1.0);
+        let (top, bottom) = (i as f64 * strip, i as f64 * strip + open * strip);
+        for (x, y) in [(0.0, top), (100.0, top), (100.0, bottom), (0.0, bottom)] {
+            points.push(format!("{x:.0}% {y:.2}%"));
+        }
+    }
+    format!("polygon({})", points.join(","))
+}
 
 fn apply(a: AnimationType, p: f64, raw: f64, reduced: bool, f: &mut Frame) {
     use AnimationType::*;
     let inv = 1.0 - p;
     if reduced {
         match a {
-            FadeOut | ZoomOut | Shrink | BounceOut | SlideOutLeft | SlideOutRight | SlideOutUp | SlideOutDown | SpinOut => f.opacity = Some(inv),
+            FadeOut | ZoomOut | WipeOut | RandomBarsOut | Shrink | BounceOut | SlideOutLeft | SlideOutRight | SlideOutUp | SlideOutDown | SpinOut => f.opacity = Some(inv),
             _ if is_entrance(a) => f.opacity = Some(p),
             _ => {}
         }
@@ -160,6 +176,9 @@ fn apply(a: AnimationType, p: f64, raw: f64, reduced: bool, f: &mut Frame) {
         Spin => f.transform.push(format!("rotate({:.2}deg)", p * 360.0)),
         Flip => f.transform.push(format!("perspective(600px) rotateY({:.2}deg)", inv * 90.0)),
         Wipe => f.clip = Some(format!("inset(0 {:.2}% 0 0)", inv * 100.0)),
+        WipeOut => f.clip = Some(format!("inset(0 0 0 {:.2}%)", p * 100.0)),
+        RandomBarsIn => f.clip = Some(bars(p)),
+        RandomBarsOut => f.clip = Some(bars(inv)),
         // Character by character, at an even pace whatever the easing.
         Typewriter => f.typed = Some(raw),
         Blur => {

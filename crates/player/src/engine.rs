@@ -217,6 +217,9 @@ pub struct PlayerState {
     pub completed_slides: BTreeSet<Id>,
     pub variables: Variables,
     pub answers: BTreeMap<Id, AnswerRecord>,
+    /// Set while the learner goes back over an answered quiz.
+    #[serde(default)]
+    pub reviewing: bool,
     pub block_states: BTreeMap<Id, String>,
     pub classes: BTreeMap<Id, BTreeSet<String>>,
     /// Visible layers on the current slide, in the order shown.
@@ -759,7 +762,11 @@ impl Player {
             s.nav_lock = NavLock::default();
             fx.push(Effect::NavLockChanged { forward: false, back: false });
         }
-        if revisit && effective_revisit(&slide) == SlideRevisit::Reset {
+        if matches!(slide.kind, SlideKind::Results { .. }) {
+            s.reviewing = false;
+        }
+        // A review shows the answers as they were given.
+        if revisit && !s.reviewing && effective_revisit(&slide) == SlideRevisit::Reset {
             // Blocks in a `resume` layer keep their states with the layer.
             let mut resumed: BTreeSet<Id> = BTreeSet::new();
             for layer in slide.base.layers.iter().filter(|l| l.revisit_behavior == LayerRevisit::Resume) {
@@ -804,7 +811,7 @@ impl Player {
     /// slide's duration, else when the last animation or timed block ends;
     /// never shorter than the slide's voiceover.
     pub fn timeline_length(slide: &Slide) -> f64 {
-        let voiceover = slide.base.audio.as_ref().and_then(|a| a.duration_ms).unwrap_or(0.0);
+        let voiceover = slide.base.audio.as_ref().and_then(|a| Some(a.start_ms + a.duration_ms?)).unwrap_or(0.0);
         Self::visual_length(slide).max(voiceover)
     }
 
@@ -991,7 +998,16 @@ impl Player {
     /// playing: not paused by the learner or a trigger, a layer, or the end.
     pub fn narration_running(&self) -> bool {
         let s = &self.state;
-        s.started && !s.paused && !s.ended && !self.layer_pauses_base(self.current_slide())
+        s.started && !s.paused && !s.ended && !self.layer_pauses_base(self.current_slide()) && s.slide_ms >= self.narration_start_ms()
+    }
+
+    fn narration_start_ms(&self) -> f64 {
+        self.current_slide().base.audio.as_ref().map_or(0.0, |a| a.start_ms)
+    }
+
+    /// How far into the voiceover the slide clock is.
+    pub fn narration_ms(&self) -> f64 {
+        (self.state.slide_ms - self.narration_start_ms()).max(0.0)
     }
 
     /// Whether the current slide has subtitles in some language.
@@ -1029,7 +1045,7 @@ impl Player {
     pub fn caption_now(&self, locale: &LocaleKey) -> Option<&CaptionCue> {
         let audio = self.current_slide().base.audio.as_ref()?;
         let (key, _) = self.locale_fallback(&audio.captions, locale)?;
-        audio.caption_at(key, self.state.slide_ms)
+        audio.caption_at(key, self.state.slide_ms - audio.start_ms)
     }
 
     /// The entry for `locale`, else for the course's language, else the
@@ -1165,6 +1181,7 @@ impl Player {
                 | TriggerAction::NextSlide
                 | TriggerAction::PrevSlide
                 | TriggerAction::RestartCourse
+                | TriggerAction::ReviewQuiz
         ) {
             self.close_lightbox(fx);
         }
@@ -1177,6 +1194,14 @@ impl Player {
             TriggerAction::GoToSlide { slide_id } => {
                 let pos = self.outline.position(slide_id);
                 self.go_or_refuse(pos, depth, fx, queue)
+            }
+            TriggerAction::ReviewQuiz => {
+                let first = self.route().into_iter().find(|&p| {
+                    let s = self.slide_at(p);
+                    matches!(s.kind, SlideKind::Quiz { .. }) || s.base.freeform_interaction.is_some()
+                });
+                self.state.reviewing = first.is_some();
+                self.go_or_refuse(first, depth, fx, queue)
             }
             TriggerAction::GoToScene { scene_id } => {
                 let pos = self.course.scenes.iter().position(|s| &s.id == scene_id).and_then(|i| self.outline.scene_start(i));
@@ -1323,7 +1348,8 @@ impl Player {
             | TriggerAction::NextSlide
             | TriggerAction::PrevSlide
             | TriggerAction::OpenLightbox { .. }
-            | TriggerAction::RestartCourse => unreachable!("navigating actions are handled by act"),
+            | TriggerAction::RestartCourse
+            | TriggerAction::ReviewQuiz => unreachable!("navigating actions are handled by act"),
             TriggerAction::ShowLayer { layer_id } => self.show_layer(layer_id, depth, fx, queue),
             TriggerAction::HideLayer { layer_id } => self.hide_layer(layer_id, fx),
             TriggerAction::ToggleLayer { layer_id } => {
@@ -1676,6 +1702,7 @@ impl Player {
             return;
         }
         self.state.retries += 1;
+        self.state.reviewing = false;
         let assessed: BTreeSet<Id> = self.assessable().into_iter().map(|(k, _)| k).collect();
         self.state.answers.retain(|k, _| !assessed.contains(k));
         self.draw_pools();

@@ -372,6 +372,10 @@ pub const MAX_AUDIO_MS: f64 = 3_600_000.0;
 
 /// A slide's voiceover: a recording per language, its subtitles, and, when
 /// it was generated rather than recorded, how.
+fn is_zero_ms(v: &f64) -> bool {
+    *v == 0.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -379,6 +383,9 @@ pub struct SlideAudio {
     pub src: BTreeMap<LocaleKey, MediaSrc>,
     #[serde(default = "d::t")]
     pub autoplay: bool,
+    /// When on the slide's timeline the voiceover begins, in ms.
+    #[serde(default, skip_serializing_if = "is_zero_ms")]
+    pub start_ms: f64,
     /// Length of the recording, in ms. The slide lasts at least this long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
@@ -392,7 +399,7 @@ pub struct SlideAudio {
 
 impl SlideAudio {
     pub fn new(src: BTreeMap<LocaleKey, MediaSrc>) -> Self {
-        SlideAudio { src, autoplay: true, duration_ms: None, captions: BTreeMap::new(), generated: BTreeMap::new() }
+        SlideAudio { src, autoplay: true, start_ms: 0.0, duration_ms: None, captions: BTreeMap::new(), generated: BTreeMap::new() }
     }
 
     /// The subtitle showing at `ms` into the recording, in `locale`.

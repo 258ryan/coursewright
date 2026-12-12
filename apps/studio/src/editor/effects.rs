@@ -50,7 +50,7 @@ impl Category {
 }
 
 /// Every effect the player can play, by category, with its name.
-pub const EFFECTS: [(AnimationType, Category, &str); 26] = [
+pub const EFFECTS: [(AnimationType, Category, &str); 29] = [
     (AnimationType::FadeIn, Category::Entrance, mark("Fade")),
     (AnimationType::SlideUp, Category::Entrance, mark("Fly in from below")),
     (AnimationType::SlideDown, Category::Entrance, mark("Fly in from above")),
@@ -62,6 +62,7 @@ pub const EFFECTS: [(AnimationType, Category, &str); 26] = [
     (AnimationType::SpinIn, Category::Entrance, mark("Spin in")),
     (AnimationType::Flip, Category::Entrance, mark("Flip")),
     (AnimationType::Wipe, Category::Entrance, mark("Wipe")),
+    (AnimationType::RandomBarsIn, Category::Entrance, mark("Random bars")),
     (AnimationType::Typewriter, Category::Entrance, mark("Typewriter")),
     (AnimationType::Blur, Category::Entrance, mark("Blur in")),
     (AnimationType::Pulse, Category::Emphasis, mark("Pulse")),
@@ -77,6 +78,8 @@ pub const EFFECTS: [(AnimationType, Category, &str); 26] = [
     (AnimationType::SlideOutUp, Category::Exit, mark("Fly out to top")),
     (AnimationType::SlideOutDown, Category::Exit, mark("Fly out to bottom")),
     (AnimationType::SpinOut, Category::Exit, mark("Spin out")),
+    (AnimationType::WipeOut, Category::Exit, mark("Wipe out")),
+    (AnimationType::RandomBarsOut, Category::Exit, mark("Random bars out")),
 ];
 
 /// The easing curves, with their names.

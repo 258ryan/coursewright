@@ -283,6 +283,7 @@ pub fn action_phrase(action: &TriggerAction, l: &Lookup) -> Phrase {
             say(tr("Show slide {slide} in a lightbox"), vec![("slide", found(l.slide_name(slide_id).map(str::to_owned), "slide"))])
         }
         TriggerAction::RestartCourse => say(tr("Restart the course"), vec![]),
+        TriggerAction::ReviewQuiz => say(tr("Review the quiz"), vec![]),
         TriggerAction::LockNavigation { direction } => say(
             match direction {
                 NavDirection::Next => tr("Lock forward navigation"),
