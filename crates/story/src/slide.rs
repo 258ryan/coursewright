@@ -170,18 +170,11 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     for p in &pending {
         triggers.extend(trigger::convert(sh, &sc, p));
     }
+    triggers.append(&mut sc.extra);
     let mut picks = None;
     for n in shapes.iter().filter(|n| n.tag_name().name() == "freePickOneIntr") {
         match pick_one(&sc, *n) {
             Some((interaction, feedback)) if picks.is_none() => {
-                // Storyline's Submit button is the player's; here the pick
-                // itself submits, unless the slide's own triggers already do.
-                let submits = |t: &Trigger| t.actions.contains(&TriggerAction::SubmitResults) && matches!(t.event, TriggerEvent::StateChange { .. });
-                if let FreeformInteraction::PickOne { choices } = &interaction {
-                    if !triggers.iter().any(submits) {
-                        triggers.extend(choices.iter().map(|c| on(TriggerEvent::StateChange { target_id: c.block_id.clone(), state: Some("selected".into()) }, TriggerAction::SubmitResults)));
-                    }
-                }
                 picks = Some(interaction);
                 triggers.extend(feedback);
             }
@@ -247,7 +240,10 @@ fn layer<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, id: Id, nu
             };
             let key = (std::ptr::from_ref(l.node.document()) as usize, show || panel);
             if sh.spend_layout(key, b.len()) {
-                let made = shapes::convert_list(sh, sc, &b, &frame, &mut entries);
+                let mut made = shapes::convert_list(sh, sc, &b, &frame, &mut entries);
+                if panel {
+                    fit_to_stage(&mut made, node, l.node);
+                }
                 sh.charge_layout(key, made)
             } else {
                 Vec::new()
@@ -378,6 +374,28 @@ fn pick_one(sc: &Scope, node: Node) -> Option<(FreeformInteraction, Vec<Trigger>
 
 fn on(event: TriggerEvent, action: TriggerAction) -> Trigger {
     Trigger { id: Id::with_prefix("trigger"), name: None, event, conditions: Vec::new(), state_conditions: Vec::new(), actions: vec![action], once: false, enabled: true }
+}
+
+/// Feedback masters are drawn for the stage the theme was made on, not the
+/// course's. The button both the screen and its layout place says how one
+/// maps onto the other.
+fn fit_to_stage(blocks: &mut [scormcraft_core::schema::Block], screen: Node, layout: Node) {
+    let button = |n: Node, tag: &str| {
+        let l = child(child(child(n, "shapeLst")?, tag)?, "loc")?;
+        Some((num(l, "l")?, num(l, "t")?, num(l, "r")?, num(l, "b")?))
+    };
+    let (Some(to), Some(from)) = (button(screen, "feedBackBtn"), button(layout, "btnPh")) else { return };
+    let (sx, sy) = ((to.2 - to.0) / (from.2 - from.0), (to.3 - to.1) / (from.3 - from.1));
+    if !(0.25..=4.0).contains(&sx) || !(0.25..=4.0).contains(&sy) {
+        return;
+    }
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    for b in blocks {
+        b.base.position.x = round(to.0 + (b.base.position.x - from.0) * sx);
+        b.base.position.y = round(to.1 + (b.base.position.y - from.1) * sy);
+        b.base.size.width = round(b.base.size.width * sx);
+        b.base.size.height = round(b.base.size.height * sy);
+    }
 }
 
 /// What the slide itself paints behind its objects: a picture, a colour, or a

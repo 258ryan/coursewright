@@ -8,6 +8,31 @@ use std::rc::Rc;
 
 use scormcraft_platform::{eval, js_str, run};
 
+/// One sound at a time, for the app's window (the rules are in `voices`).
+pub fn one_voice() {
+    run(
+        "if (!window.__scormcraftVoices) { window.__scormcraftVoices = true;
+         const all = () => [...document.querySelectorAll('audio, video')];
+         const wait = m => { m.pause(); m.dataset.queued = '1'; };
+         document.addEventListener('play', e => {
+           const m = e.target; if (m.muted) return;
+           if (m.closest('.scormcraft-leaving')) return m.pause();
+           const chosen = m.dataset.queued || !m.autoplay || m.dataset.heard;
+           delete m.dataset.queued;
+           const other = all().find(o => o !== m && !o.muted && !o.paused && !o.ended);
+           if (other) {
+             if (!chosen) return wait(m);
+             if (other.autoplay && !m.autoplay) wait(other); else other.pause();
+           }
+           m.dataset.heard = '1';
+         }, true);
+         document.addEventListener('ended', () => {
+           const next = all().find(m => m.dataset.queued);
+           if (next) next.play().catch(() => {});
+         }, true); }",
+    );
+}
+
 /// Where focus was, kept by the window until it goes back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FocusToken(String);
@@ -54,7 +79,7 @@ pub fn focus_selector(selector: &str) {
 
 /// Play a sound once.
 pub fn play_audio(url: &str) {
-    run(&format!("new Audio({}).play().catch(() => {{}});", js_str(url)));
+    run(&format!("const a = new Audio({}); document.body.appendChild(a); a.addEventListener('ended', () => setTimeout(() => a.remove(), 0)); a.play().catch(() => {{}});", js_str(url)));
 }
 
 /// Open a link in the user's browser: the app's window hands any web
@@ -131,7 +156,7 @@ impl Audio {
     pub fn new(url: &str) -> Option<Audio> {
         let key = next("audio");
         run(&format!(
-            "window.__scormcraftAudio = window.__scormcraftAudio || {{}}; const a = new Audio({}); a.preload = 'auto'; window.__scormcraftAudio[{}] = a;",
+            "window.__scormcraftAudio = window.__scormcraftAudio || {{}}; const a = new Audio({}); a.preload = 'auto'; document.body.appendChild(a); window.__scormcraftAudio[{}] = a;",
             js_str(url),
             js_str(&key)
         ));
@@ -238,7 +263,7 @@ impl Audio {
 impl Drop for Audio {
     fn drop(&mut self) {
         run(&format!(
-            "const w = window.__scormcraftAudio || {{}}; const a = w[{0}]; if (a) {{ a.pause(); a.removeAttribute('src'); delete w[{0}]; }}",
+            "const w = window.__scormcraftAudio || {{}}; const a = w[{0}]; if (a) {{ a.pause(); a.remove(); a.removeAttribute('src'); delete w[{0}]; }}",
             js_str(&self.key)
         ));
     }

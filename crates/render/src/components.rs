@@ -409,6 +409,10 @@ fn LayerView(
     let closable = layer.is_dialog && !closes_layer(&env.course(), &layer.id);
     let close_id = layer.id.clone();
     let dialog_look = if layer.is_dialog { "border-radius:8px;box-shadow:0 24px 64px rgba(15,20,30,0.35);" } else { "" };
+    // The layer's own boxes cover the stage but are not there to the pointer:
+    // only its objects are, so the slide's objects beneath can still be used.
+    let passes = !layer.is_dialog && !layer.prevent_base_interaction && !env.editing;
+    let through = if passes { "pointer-events:none;" } else { "" };
     let (outer, inner) = layer_boxes(&layer, size.width as f64, size.height as f64, (left, top, w, h), try_consume_context::<Reflow>());
     rsx! {
         if layer.is_dialog {
@@ -421,8 +425,9 @@ fn LayerView(
             "aria-modal": if layer.is_dialog { Some("true") } else { None },
             "aria-label": "{layer.name}",
             tabindex: "-1",
-            style: "{outer}outline:none;z-index:{above};{dialog_look}",
+            style: "{outer}outline:none;z-index:{above};{dialog_look}{through}",
             div {
+                class: if passes { "scormcraft-layer-pass" },
                 style: "{inner}",
                 for block in layer.blocks.iter() {
                     BlockView { key: "{block.id()}", block: block.clone(), t_ms: t, timeline: layer.timeline.clone() }

@@ -126,6 +126,10 @@ body { background: var(--scormcraft-bg); color: var(--scormcraft-text); font: 15
 .scormcraft-button { padding: 0 20px; border: 1px solid var(--scormcraft-accent); border-radius: var(--scormcraft-pill); background: var(--scormcraft-accent); color: var(--scormcraft-accent-text); font-weight: 700; font-size: 15px; }
 .scormcraft-button.secondary { padding: 0 16px; background: var(--scormcraft-surface); color: var(--scormcraft-text); border-color: var(--scormcraft-border); font-weight: 600; }
 .scormcraft-button:disabled { opacity: .5; cursor: default; }
+.scormcraft-layer-pass > * { pointer-events: auto; }
+/* The player's own controls answer the pointer, in any theme's colours. */
+:is(.scormcraft-button, .scormcraft-icon, .scormcraft-round, .scormcraft-pill-button):not(:disabled):hover { filter: brightness(.92); }
+:is(.scormcraft-button, .scormcraft-icon, .scormcraft-round, .scormcraft-pill-button):not(:disabled):active { filter: brightness(.82); }
 .scormcraft-icon { padding: 0; border: 1px solid var(--scormcraft-border); border-radius: var(--scormcraft-rs); background: var(--scormcraft-surface); color: var(--scormcraft-text); }
 .scormcraft-round { padding: 0; border: 0; border-radius: var(--scormcraft-pill); background: transparent; color: var(--scormcraft-text); }
 .scormcraft-round.scormcraft-play { background: var(--scormcraft-soft); color: var(--scormcraft-accent); }

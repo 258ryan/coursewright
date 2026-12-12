@@ -247,6 +247,25 @@ fn PanelButton(panel: Panel) -> Element {
 fn NavButton(next: bool, label: Option<LocalizedString>) -> Element {
     let ctl = use_context::<Ctl>();
     let text = label_of(&ctl, &label, if next { tr("Next") } else { tr("Back") });
+    // A decision waiting for its answer has Submit where Next goes, as in
+    // Storyline.
+    let pick = next.then(|| ctl.engine.read().pick_to_submit()).flatten();
+    if let Some((id, picked)) = pick {
+        let submit = crate::quiz::theme_submit_label(&ctl).unwrap_or_else(|| tr("Submit").into());
+        return rsx! {
+            button { r#type: "button", class: "scormcraft-button scormcraft-submit",
+                onclick: move |_| {
+                    if picked.is_empty() {
+                        let mut toast = ctl.toast;
+                        toast.set(Some(crate::app::Toast { text: tr("Please answer before submitting.").into(), style: scormcraft_core::schema::FeedbackStyle::Info }));
+                    } else {
+                        ctl.send(Input::Submit { id: id.clone(), answer: scormcraft_player::Answer::Choices(picked.clone()) });
+                    }
+                },
+                "{submit}"
+            }
+        };
+    }
     if next {
         rsx! {
             button { r#type: "button", class: "scormcraft-button scormcraft-next", "aria-label": if label.is_some() { None } else { Some(tr("Next slide")) },

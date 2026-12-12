@@ -15,9 +15,17 @@ type AudioEl = crate::native::Audio;
 
 fn new_audio(url: &str) -> Option<AudioEl> {
     #[cfg(target_arch = "wasm32")]
-    return web_sys::HtmlAudioElement::new_with_src(url).ok();
+    return web_sys::HtmlAudioElement::new_with_src(url).ok().inspect(in_page);
     #[cfg(not(target_arch = "wasm32"))]
     return crate::native::Audio::new(url);
+}
+
+/// Put the element in the page, where [`crate::voices`] can hear it.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn in_page(el: &web_sys::HtmlAudioElement) {
+    if let Some(body) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body()) {
+        let _ = body.append_child(el);
+    }
 }
 
 /// How far the audio may stray from the slide clock before it is moved.
@@ -70,6 +78,7 @@ impl Narration {
 
     /// Bring the audio in line with `want`. Called on every engine step.
     pub fn sync(mut self, want: Want) {
+        crate::voices::install();
         let stale = self.track.peek().as_ref().is_some_and(|t| t.slide != want.slide || Some(&t.url) != want.url.as_ref());
         if stale {
             self.stop();
@@ -140,6 +149,8 @@ impl Narration {
     pub fn stop(mut self) {
         if let Some(t) = self.track.write().take() {
             let _ = t.el.pause();
+            #[cfg(target_arch = "wasm32")]
+            t.el.remove();
         }
         self.prompt.set(false);
     }

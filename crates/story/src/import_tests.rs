@@ -466,6 +466,18 @@ fn a_pick_one_interaction_becomes_the_slides_question() {
 }
 
 #[test]
+fn what_a_state_draws_beside_its_object_is_imported_and_stale_words_are_not() {
+    let got = with_files(|f| {
+        replace(f, "story/slides/slide2.xml", "</shapeLst>", r#"<textBox g="ck" name="Item"><loc l="100" t="100" r="220" b="130"/><stateLst><state name="Normal"><shapeLst><textBox><loc l="0" t="0" r="120" b="30"/><plain>Item one</plain></textBox><rect name="Box"><loc l="-20" t="4" r="0" b="24"/><bG><solidFill><clr><srgbClr val="FF0000"/></clr></solidFill></bG></rect></shapeLst></state><state name="Visited"><shapeLst><rect><loc l="-20" t="4" r="0" b="24"/></rect><oval name="Tick"><loc l="-18" t="6" r="-2" b="22"/><bG><solidFill><clr><srgbClr val="00FF00"/></clr></solidFill></bG></oval></shapeLst></state></stateLst><plain>Item one</plain></textBox><rect g="st" name="Blank"><loc l="0" t="300" r="100" b="340"/><bG><solidFill><clr><srgbClr val="0000FF"/></clr></solidFill></bG><text>&lt;Document&gt;&lt;Content&gt;&lt;Block&gt;&lt;Span Text="Leftover"/&gt;&lt;/Block&gt;&lt;/Content&gt;&lt;/Document&gt;</text><plain></plain></rect></shapeLst>"#);
+    })
+    .unwrap();
+    let second = slide(&got.course, "Second");
+    assert_eq!(block(second, "Box").base.position, scormcraft_core::schema::Position { x: 80.0, y: 104.0 });
+    assert_eq!(block(second, "Tick").base.initial_state, "hidden");
+    assert!(matches!(block(second, "Blank").kind, BlockKind::Shape { .. }));
+}
+
+#[test]
 fn a_slide_that_cannot_be_read_is_skipped() {
     let got = with_files(|f| f.iter_mut().find(|(p, _)| p == "story/slides/slide2.xml").unwrap().1 = b"<sld>".to_vec()).unwrap();
     assert!(got.course.slides().all(|s| s.base.name != "Second"));

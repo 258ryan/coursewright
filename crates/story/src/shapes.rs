@@ -14,7 +14,8 @@ use scormcraft_core::schema::{
     GradientStop, ObjectState, Position, ShapeKind, Sides, Size, SlideAudio, TextAlign, TextOverflow, TextStyle, TimelineEntry, TimelineMode, VerticalAlign, VideoProvider,
     MAX_AUDIO_MS, MAX_TIMELINE_SEC,
 };
-use scormcraft_core::{CaptionSrc, Color, LocaleKey, MediaSrc};
+use scormcraft_core::schema::{Trigger, TriggerAction, TriggerEvent};
+use scormcraft_core::{CaptionSrc, Color, Id, LocaleKey, MediaSrc};
 use roxmltree::Node;
 use serde_json::{json, Value};
 
@@ -142,7 +143,60 @@ fn convert_one<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, kids
     };
     let Some(mut block) = made else { return Vec::new() };
     decorate(sh, sc, node, &mut block, &g, timing, &links, frame, tag == "group", tl);
+    if tag == "textBox" {
+        let mut all = vec![block];
+        all.extend(companions(sh, sc, node, &geo, &links, &all[0].base.id.clone()));
+        return all;
+    }
     vec![block]
+}
+
+/// What an object's states draw beside it, outside its own box: a checklist
+/// line's box, and the tick that appears once it has been visited.
+fn companions(sh: &mut Shared, sc: &mut Scope, node: Node, geo: &Geo, links: &LinkMap, owner: &Id) -> Vec<Block> {
+    let faces = |state: &str| -> Vec<Node> {
+        child(node, "stateLst")
+            .into_iter()
+            .flat_map(|l| children(l, "state"))
+            .filter(|s| attr(*s, "name").is_some_and(|n| n.eq_ignore_ascii_case(state)))
+            .filter_map(|s| child(s, "shapeLst"))
+            .flat_map(|l| l.children().filter(|c| c.is_element()))
+            .collect()
+    };
+    // Its centre is outside the object's box (whose corner is the origin here).
+    let beside = |n: &Node| geometry(*n, (0.0, 0.0)).is_some_and(|g| {
+        let (cx, cy) = (g.abs.0 + g.w / 2.0, g.abs.1 + g.h / 2.0);
+        cx < 0.0 || cy < 0.0 || cx > geo.w || cy > geo.h
+    });
+    let placed = |n: &Node| geometry(*n, (0.0, 0.0)).map(|g| Geo { x: round2(geo.x + g.abs.0), y: round2(geo.y + g.abs.1), ..g });
+    let normal: Vec<Node> = faces("Normal").into_iter().filter(beside).collect();
+    let visited = faces("Visited").into_iter().filter(beside).filter(|v| !normal.iter().any(|n| n.tag_name() == v.tag_name()));
+    let mut out = Vec::new();
+    for (n, after_visit) in normal.iter().copied().map(|n| (n, false)).chain(visited.map(|n| (n, true))).take(8) {
+        let Some(g) = placed(&n) else { continue };
+        let made = match n.tag_name().name() {
+            "pic" | "svgimage" => image(sh, n, &g),
+            "rect" | "roundRect" | "oval" | "ellipse" => text_or_shape(sh, n, &g, links, None),
+            _ => None,
+        };
+        let Some(mut block) = made else { continue };
+        block.base.name = attr(n, "name").map(|v| v.chars().take(scormcraft_core::limits::MAX_NAME).collect());
+        if after_visit {
+            block.base.initial_state = "hidden".into();
+            sc.extra.push(Trigger {
+                id: Id::with_prefix("trigger"),
+                name: None,
+                event: TriggerEvent::StateChange { target_id: owner.clone(), state: Some("visited".into()) },
+                conditions: Vec::new(),
+                state_conditions: Vec::new(),
+                actions: vec![TriggerAction::SetState { target_id: block.base.id.clone(), state: "normal".into() }],
+                once: false,
+                enabled: true,
+            });
+        }
+        out.push(block);
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +493,11 @@ fn align_of(n: Node) -> Option<Align> {
 pub(crate) fn text_of(n: Node, links: Option<&LinkMap>) -> Option<Text> {
     let get = |name: &str| child(n, name).and_then(|t| t.text()).unwrap_or_default();
     let (raw, fmt, plain) = (get("text"), get("fmtText"), get("plain").trim());
+    // An object with no words can still carry the runs of the one it was
+    // copied from; Storyline shows none of them.
+    if child(n, "plain").is_some() && plain.is_empty() {
+        return None;
+    }
     let lookup = |id: &str| links.and_then(|l| l.urls.get(id).cloned());
     if let Some(t) = text::convert(&text::Sources { raw, fmt, plain }, align_of(n), &lookup, MAX_HTML) {
         return Some(t);
@@ -776,6 +835,22 @@ fn text_or_shape(sh: &mut Shared, node: Node, geo: &Geo, links: &LinkMap, ph: Op
             }
             if tag == "textBox" && one_line(&t.plain, &style, geo) {
                 style.overflow = Some(TextOverflow::Expand);
+            }
+            // A feedback message is often longer than its placeholder, and
+            // Storyline shows all of it, from the top.
+            if tag == "feedbackTextBox" {
+                style.overflow = Some(TextOverflow::ExpandY);
+                style.vertical_align = VerticalAlign::Top;
+            }
+            // Its button takes the theme's button style, which the file does
+            // not spell out: without one the word just floats.
+            if tag == "feedBackBtn" {
+                style.color = Color::hex("var(--pd-lt1)");
+                style.vertical_align = VerticalAlign::Center;
+                style.text_align = TextAlign::Center;
+                if p.fill.as_deref().is_none_or(|f| f == "transparent") && p.gradient.is_none() {
+                    p.fill = Some("var(--pd-accent1)".into());
+                }
             }
             let kind = BlockKind::Text { content: sh.localized(t.html.clone()), style };
             new_block(geo, kind)

@@ -356,6 +356,8 @@ fn play_audio(base: &str, src: &scormcraft_core::MediaSrc) {
     crate::native::play_audio(&url);
     #[cfg(target_arch = "wasm32")]
     if let Ok(audio) = web_sys::HtmlAudioElement::new_with_src(&url) {
+        // In the page so that it takes its turn with the other sounds.
+        crate::narration::in_page(&audio);
         // A refusal (autoplay policy) rejects the promise; nothing to do.
         let _ = audio.play();
     }

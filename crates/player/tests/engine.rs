@@ -1572,3 +1572,18 @@ fn clicking_a_choice_picks_it_alone_and_a_submit_trigger_grades_it() {
     assert!(!fx.iter().any(|e| matches!(e, Effect::Graded { .. })));
     assert_ne!(p.state().block_states.get(&iid(20)).map(String::as_str), Some("selected"));
 }
+
+#[test]
+fn a_pick_with_no_submit_trigger_waits_for_the_submit_button() {
+    let quiz = slide(10, json!({ "blocks": [button(20), button(21)],
+        "freeformInteraction": { "type": "pick-one", "choices": [{ "blockId": id(20), "correct": true }, { "blockId": id(21) }] } }));
+    let mut p = Player::new(course(vec![quiz], json!({})), 1);
+    p.handle(Input::Start);
+    assert_eq!(p.pick_to_submit(), Some((iid(10), vec![])));
+    let fx = p.handle(Input::Click { block_id: iid(20) });
+    assert!(!fx.iter().any(|e| matches!(e, Effect::Graded { .. })), "picking is not submitting");
+    assert_eq!(p.pick_to_submit(), Some((iid(10), vec![iid(20)])));
+    let fx = p.handle(Input::Submit { id: iid(10), answer: Answer::Choices(vec![iid(20)]) });
+    assert!(fx.iter().any(|e| matches!(e, Effect::Graded { grade, .. } if grade.correct)));
+    assert_eq!(p.pick_to_submit(), None);
+}

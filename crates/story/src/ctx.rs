@@ -255,6 +255,8 @@ pub struct Scope<'d> {
     /// The slides before and after this one.
     pub previous_slide: Option<Id>,
     pub next_slide: Option<Id>,
+    /// Triggers the objects need that the file does not spell out.
+    pub extra: Vec<scormcraft_core::schema::Trigger>,
 }
 
 /// Where in the slide a list of objects sits.

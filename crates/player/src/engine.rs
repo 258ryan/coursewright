@@ -43,7 +43,7 @@ use scormcraft_core::schema::{
 use scormcraft_core::{Id, LocaleKey, MediaSrc};
 use serde::{Deserialize, Serialize};
 
-use scormcraft_core::schema::FreeformInteraction;
+use scormcraft_core::schema::{BlockChoice, FreeformInteraction};
 use crate::grade::{grade_freeform, grade_question, Answer, Grade, GradeError};
 use crate::interact::{builtin_action, clicked_state, shown_state, Pointer};
 use crate::route::{next_position, route, Outline};
@@ -1499,6 +1499,28 @@ impl Player {
         (!record.grade.correct && self.outline.position(target).is_some()).then_some(target)
     }
 
+    /// The slide's pick-one or pick-many question when it still waits for a
+    /// Submit button: its answer key and the objects now picked. `None` once
+    /// answered, or when a trigger submits it on picking.
+    pub fn pick_to_submit(&self) -> Option<(Id, Vec<Id>)> {
+        let slide = self.current_slide();
+        let choices = match &slide.base.freeform_interaction {
+            Some(FreeformInteraction::PickOne { choices } | FreeformInteraction::PickMany { choices }) => choices,
+            _ => return None,
+        };
+        let submits_itself = slide.base.triggers.iter().any(|t| {
+            t.enabled && matches!(t.event, TriggerEvent::StateChange { .. }) && t.actions.contains(&TriggerAction::SubmitResults)
+        });
+        if submits_itself || self.state.answers.contains_key(slide.id()) {
+            return None;
+        }
+        Some((slide.id().clone(), self.picked(choices)))
+    }
+
+    fn picked(&self, choices: &[BlockChoice]) -> Vec<Id> {
+        choices.iter().map(|c| c.block_id.clone()).filter(|id| self.state.block_states.get(id).is_some_and(|s| s == "selected")).collect()
+    }
+
     /// Grade the slide's pick-one or pick-many question from the objects
     /// now selected. Once per attempt at the course: a trigger on the result
     /// that submits again changes nothing.
@@ -1511,7 +1533,7 @@ impl Player {
         if self.state.answers.contains_key(slide.id()) {
             return;
         }
-        let picked: Vec<Id> = choices.iter().map(|c| c.block_id.clone()).filter(|id| self.state.block_states.get(id).is_some_and(|s| s == "selected")).collect();
+        let picked = self.picked(choices);
         if !picked.is_empty() {
             let id = slide.id().clone();
             self.submit(id, Answer::Choices(picked), fx, queue);

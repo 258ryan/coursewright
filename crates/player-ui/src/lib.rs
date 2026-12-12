@@ -11,6 +11,7 @@ mod icons;
 mod lms;
 mod look;
 mod narration;
+mod voices;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod panels;
