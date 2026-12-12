@@ -16,7 +16,8 @@ pub fn launch(app: fn() -> Element) {
         eprintln!("SCORMCraft couldn't start: {e}");
         std::process::exit(1);
     }
-    updates::start();
+    // Coursewright: no auto-update, it would replace this build with upstream SCORMCraft.
+    let _ = updates::start;
     bridge::start_if_enabled();
     let window = WindowBuilder::new().with_title("SCORMCraft Studio").with_inner_size(LogicalSize::new(1440.0, 900.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0));
     let config = Config::new().with_window(window).with_data_directory(server::data_dir().join("webview")).with_disable_context_menu(false).with_custom_head(format!("<script>{}</script>", crate::skin::store::PRELOAD_JS));
