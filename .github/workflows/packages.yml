@@ -1,0 +1,82 @@
+# Builds the Windows installer and the Linux AppImage. Download them from the
+# "latest-build" release.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DX_VERSION: 0.7.10
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            type: msi
+            file: Coursewright-windows-x64.msi
+            built: "*.msi"
+          - os: ubuntu-24.04
+            type: appimage
+            file: Coursewright-linux-x86_64.AppImage
+            built: "*.AppImage"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Linux libraries for the web view
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libfuse2 patchelf
+      - name: Dioxus CLI
+        shell: bash
+        run: cargo install dioxus-cli --version "=$DX_VERSION" --locked
+      - name: Player
+        shell: bash
+        run: |
+          (cd apps/player-web && dx build --platform web --profile player --locked)
+          test -f target/dx/scormcraft-player-web/release/web/public/index.html
+      - name: Package
+        shell: bash
+        working-directory: apps/studio
+        run: dx bundle --desktop --release --locked --no-default-features --features desktop --package-types ${{ matrix.type }} --out-dir ../../dist
+      - name: Collect the package
+        shell: bash
+        run: |
+          shopt -s nullglob globstar
+          mkdir -p out
+          for f in dist/**/${{ matrix.built }}; do cp "$f" "out/${{ matrix.file }}"; done
+          test -f "out/${{ matrix.file }}"
+      # A pre-release, not an Actions artifact: release files do not count against
+      # the account's artifact storage quota.
+      - name: Publish to the latest-build pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Both builds publish here, so the other one may create the release first.
+          gh release view latest-build >/dev/null 2>&1 ||
+            gh release create latest-build --prerelease --target "$GITHUB_SHA" --title "Latest build" --notes "Newest build from main." ||
+            gh release view latest-build >/dev/null
+          gh release upload latest-build "out/${{ matrix.file }}" --clobber
+          gh release edit latest-build --notes "Built from $GITHUB_SHA."
