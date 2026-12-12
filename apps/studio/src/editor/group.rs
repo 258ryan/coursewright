@@ -61,6 +61,8 @@ pub fn group_op(course: &Course, ids: &[Id]) -> Option<(Op, Id)> {
     let bottom = placed.iter().map(|(_, b)| b.base.position.y + b.base.size.height).fold(f64::NEG_INFINITY, f64::max);
     let mut group = Block::new(Position { x: left, y: top }, Size { width: right - left, height: bottom - top }, BlockKind::Group { children: vec![] });
     group.base.name = Some("Group".into());
+    // Drawn where the frontmost of them was.
+    group.base.layer_order = placed.iter().map(|(_, b)| b.base.layer_order).max().unwrap_or(0);
     let gid = group.id().clone();
     let front = placed.last().map(|(i, _)| *i)?;
     let op = batch(course, |c, ops| {

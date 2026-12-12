@@ -6,8 +6,9 @@ use scormcraft_core::schema::{FontStyle, FontWeight, ShapeKind, TextAlign, TextD
 use scormcraft_core::Color;
 use scormcraft_render::css::THEME_FONTS;
 
-use super::{Big, ColorPick, Group, MenuItem, Popover, Small, Stack, Tool};
+use super::{Big, ColorPick, Group, MenuItem, NumberBox, Popover, Small, Stack, Tool};
 use crate::editor::actions::{self, Arrange, Layout};
+use crate::editor::{alpha, paint};
 use crate::editor::themes::{Packs, TemplateMenu};
 use crate::editor::Doc;
 use crate::i18n::{mark, tr};
@@ -187,20 +188,29 @@ pub fn ShapeTools() -> Element {
     let doc = use_context::<Doc>();
     let blocks = actions::selected_blocks(doc);
     let first = blocks.first();
-    let fill = first.and_then(|b| b.base.fill.clone().or_else(|| b.kind.default_fill())).map(|c| c.to_string()).unwrap_or_default();
-    let line = first.and_then(|b| b.base.border.as_ref().map(|x| x.color.to_string())).unwrap_or_default();
+    let fill = first.map(paint::fill).unwrap_or_default();
+    let line = first.map(paint::line).unwrap_or_default();
+    let theme = doc.course.read().theme.colors.clone();
+    let see_through = alpha::transparency(&fill, &theme);
+    let old_fill = fill.clone();
+    let rounds = first.is_some_and(paint::has_corners);
+    let corners = first.and_then(|b| b.base.border.as_ref()).map_or(0.0, |x| x.radius);
     rsx! {
         div { class: "tool-cluster", role: "group", "aria-label": tr("Colour"),
-            ColorPick { icon: "fill", label: tr("Fill colour"), value: fill,
-                on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "fill", move |b| b.base.fill = Some(c.clone())) } }
+            ColorPick { icon: "fill", label: tr("Fill colour"), value: fill.clone(),
+                on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "fill", move |b| paint::set_fill(b, Some(c.clone()))) } }
             ColorPick { icon: "border", label: tr("Outline colour"), value: line,
-                on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) {
-                    actions::patch_selected(doc, "border.color", move |b| {
-                        let border = b.base.border.get_or_insert_with(Default::default);
-                        border.color = c.clone();
-                        if border.width == 0.0 { border.width = 2.0 }
-                    })
-                } }
+                on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "border.color", move |b| paint::set_line(b, Some(c.clone()))) } }
+            if first.is_some() {
+                NumberBox { label: tr("Fill transparency"), unit: "%", value: see_through,
+                    on_change: move |v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&old_fill, v, &theme)) { actions::patch_selected(doc, "fill", move |b| paint::set_fill(b, Some(c.clone()))) } }
+                if rounds {
+                    NumberBox { label: tr("Corners"), unit: "px", value: corners,
+                        on_change: move |v: f64| actions::patch_selected(doc, "border.radius", move |b| paint::set_corners(b, v)) }
+                }
+                button { r#type: "button", class: "studio-button small ghost", onclick: move |_| actions::patch_selected_once(doc, "fill", |b| paint::set_fill(b, None)), {tr("No fill")} }
+                button { r#type: "button", class: "studio-button small ghost", onclick: move |_| actions::patch_selected_once(doc, "border.width", |b| paint::set_line(b, None)), {tr("No outline")} }
+            }
         }
     }
 }

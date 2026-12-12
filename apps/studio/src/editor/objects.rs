@@ -4,6 +4,8 @@
 //! (or ⌥↑ / ⌥↓), double-click or F2 to rename, and the eye and lock hide or
 //! lock it.
 
+use super::stack;
+use scormcraft_core::schema::Course;
 use dioxus::prelude::*;
 use scormcraft_core::schema::{Block, BlockKind};
 use scormcraft_core::Id;
@@ -37,19 +39,22 @@ fn children(b: &Block) -> Option<&Vec<Block>> {
 
 /// `list` front first (the last block is drawn on top), each followed by
 /// its children.
-fn rows(list: &[Block], parent: &Parent, depth: usize, out: &mut Vec<Row>) {
-    for (index, block) in list.iter().enumerate().rev() {
+fn rows(course: &Course, list: &[Block], parent: &Parent, depth: usize, out: &mut Vec<Row>) {
+    for (index, block) in stack::painted(course, parent, list).into_iter().enumerate().rev() {
         out.push(Row { block: block.clone(), parent: parent.clone(), index, len: list.len(), depth });
         if let Some(kids) = children(block) {
-            rows(kids, &Parent::Block(block.id().clone()), depth + 1, out);
+            rows(course, kids, &Parent::Block(block.id().clone()), depth + 1, out);
         }
     }
 }
 
-/// Move `id` to `index` among its siblings, as one undo step.
-fn restack(doc: Doc, id: Id, parent: Parent, index: usize) {
-    doc.edit(Op::MoveBlock { id, parent, index }, None);
-    doc.seal();
+/// Move `id` to `index` among its siblings, back to front, as one undo step.
+fn restack(doc: Doc, id: Id, index: usize) {
+    let op = stack::restack(&doc.course.peek(), &id, index);
+    if let Some(op) = op {
+        doc.edit(op, None);
+        doc.seal();
+    }
 }
 
 /// Change one of `id`'s own fields, as one undo step.
@@ -68,7 +73,7 @@ pub fn ObjectsList() -> Element {
     let active = doc.active_layer();
     let parent = layers::parent_of(slide.id(), active.as_ref());
     let mut list = Vec::new();
-    rows(layers::edit_blocks(&slide, active.as_ref()), &parent, 0, &mut list);
+    rows(&doc.course.read(), layers::edit_blocks(&slide, active.as_ref()), &parent, 0, &mut list);
     let selection = doc.selection.read().clone();
     rsx! {
         div { class: "pane-subtitle", {tr("Objects")} }
@@ -102,7 +107,7 @@ fn ObjectRow(row: Row, selected: bool, dragging: Signal<Option<(Id, Parent)>>) -
     let indent = format!("padding-left: {}px", 4 + row.depth * 16);
     let (eye_id, lock_id, rename_id, pick_id, key_id, drag_id, drop_id) =
         (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
-    let (key_parent, drag_parent, over_parent, drop_parent) = (row.parent.clone(), row.parent.clone(), row.parent.clone(), row.parent.clone());
+    let (drag_parent, over_parent, drop_parent) = (row.parent.clone(), row.parent.clone(), row.parent.clone());
     let (index, len) = (row.index, row.len);
     rsx! {
         li {
@@ -126,7 +131,7 @@ fn ObjectRow(row: Row, selected: bool, dragging: Signal<Option<(Id, Parent)>>) -
                 over.set(false);
                 if let Some((moving, p)) = dragging.take() {
                     if p == drop_parent && moving != key_id {
-                        restack(doc, moving, p, index);
+                        restack(doc, moving, index);
                     }
                 }
             },
@@ -179,11 +184,11 @@ fn ObjectRow(row: Row, selected: bool, dragging: Signal<Option<(Id, Parent)>>) -
                         // ⌥↑ brings it forward, ⌥↓ sends it back.
                         Key::ArrowUp if e.modifiers().alt() && index + 1 < len => {
                             e.prevent_default();
-                            restack(doc, id.clone(), key_parent.clone(), index + 1);
+                            restack(doc, id.clone(), index + 1);
                         }
                         Key::ArrowDown if e.modifiers().alt() && index > 0 => {
                             e.prevent_default();
-                            restack(doc, id.clone(), key_parent.clone(), index - 1);
+                            restack(doc, id.clone(), index - 1);
                         }
                         _ => {}
                     },

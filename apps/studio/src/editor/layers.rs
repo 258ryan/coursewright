@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use dioxus::prelude::*;
 use scormcraft_core::schema::{
-    Anchor, Block, Course, LayerRevisit, Slide, SlideLayer, Timeline,
+    Anchor, Block, LayerRevisit, Slide, SlideLayer, Timeline,
 };
 use scormcraft_core::Id;
 use scormcraft_edit::{slide_with_fresh_ids, Parent};
@@ -113,15 +113,6 @@ pub fn patch_scope(doc: Doc, field: &str, f: impl FnOnce(ScopeMut)) {
         None => field.to_owned(),
     };
     actions::patch_slide(doc, &key, |s| f(scope_mut(s, layer.as_ref())));
-}
-
-/// How many top-level blocks `parent` holds, for slides and layers.
-pub fn block_count(course: &Course, parent: &Parent) -> Option<usize> {
-    match parent {
-        Parent::Slide(id) => course.find_slide(id).map(|s| s.base.blocks.len()),
-        Parent::Layer(id) => course.slides().flat_map(|s| &s.base.layers).find(|l| &l.id == id).map(|l| l.blocks.len()),
-        Parent::Block(_) => None,
-    }
 }
 
 /// The layers to paint on the canvas, in stacking order: the one being

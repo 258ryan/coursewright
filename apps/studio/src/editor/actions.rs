@@ -1,13 +1,14 @@
 //! Editing actions shared by the ribbon, the keyboard and the panes. Each is
 //! one undoable `Op` (several changes travel as a `Batch`).
 
+use super::stack;
 use dioxus::prelude::*;
 use scormcraft_core::schema::{
     Block, BlockKind, ButtonAction, ButtonActionType, ContainerLayout, Easing, Localized, Position, ShapeKind, Size,
     Slide, SlideTransition, TextStyle, TransitionType,
 };
 use scormcraft_core::{Id, MediaSrc};
-use scormcraft_edit::{find_block, locate, slide_with_fresh_ids, with_fresh_ids, Op, Parent};
+use scormcraft_edit::{find_block, slide_with_fresh_ids, with_fresh_ids, Op, Parent};
 
 use super::flow;
 use super::layers;
@@ -197,6 +198,7 @@ fn insert_at(doc: Doc, slide: &Slide, mut block: Block) {
         block.base.flow = Some(flow::new_child_sizing(&block.kind));
     }
     let (parent, index) = inside.unwrap_or_else(|| edit_target(doc, slide));
+    block.base.layer_order = stack::front(&doc.course.peek(), &parent);
     let op = Op::InsertBlock { parent, index, block };
     if doc.edit(op, None) {
         doc.select(vec![id]);
@@ -252,7 +254,15 @@ fn paste_blocks(doc: Doc, blocks: &[Block]) {
         return;
     }
     let (parent, count) = edit_target(doc, &slide);
-    let copies: Vec<Block> = blocks.iter().map(|b| moved(&with_fresh_ids(b), PASTE_OFFSET, PASTE_OFFSET)).collect();
+    let front = stack::front(&doc.course.peek(), &parent);
+    // Keep the copies' order among themselves, in front of what is there.
+    let mut blocks = blocks.to_vec();
+    blocks.sort_by_key(|b| b.base.layer_order);
+    let copies: Vec<Block> = blocks.iter().zip(front..).map(|(b, order)| {
+        let mut copy = moved(&with_fresh_ids(b), PASTE_OFFSET, PASTE_OFFSET);
+        copy.base.layer_order = order;
+        copy
+    }).collect();
     let ids = copies.iter().map(|b| b.id().clone()).collect();
     let ops = copies
         .into_iter()
@@ -290,16 +300,15 @@ pub fn arrange(doc: Doc, how: Arrange) {
     let selection = doc.selection.peek().clone();
     let [id] = selection.as_slice() else { return };
     let course = doc.course.peek().clone();
-    let Some((parent, index)) = locate(&course, id) else { return };
-    let Some(count) = layers::block_count(&course, &parent) else { return };
+    let Some((_, at, count)) = stack::place(&course, id) else { return };
     let to = match how {
         Arrange::Front => count - 1,
-        Arrange::Forward => (index + 1).min(count - 1),
-        Arrange::Backward => index.saturating_sub(1),
+        Arrange::Forward => at + 1,
+        Arrange::Backward => at.saturating_sub(1),
         Arrange::Back => 0,
     };
-    if to != index {
-        doc.edit(Op::MoveBlock { id: id.clone(), parent, index: to }, None);
+    if let Some(op) = stack::restack(&course, id, to) {
+        doc.edit(op, None);
     }
 }
 

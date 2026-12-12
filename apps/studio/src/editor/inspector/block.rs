@@ -7,9 +7,9 @@ use scormcraft_core::schema::{VideoProvider,
     TextStyle,
 };
 use scormcraft_core::{Color, Id, MediaSrc};
-use scormcraft_edit::{find_block, locate, Op};
+use scormcraft_edit::{find_block, Op};
 
-use super::super::{alpha, Doc};
+use super::super::{alpha, paint, stack, Doc};
 use crate::i18n::{mark, tr};
 use super::asset_picker::AssetPicker;
 use super::fields::{set_text, Check, ColorField, NumberField, TextField};
@@ -124,7 +124,6 @@ fn ArrangeSection(block: Block) -> Element {
 
 /// Border width and radius bounds, as `scormcraft-core` validates them.
 const MAX_BORDER_WIDTH: f64 = 100.0;
-const MAX_BORDER_RADIUS: f64 = 1000.0;
 
 #[component]
 fn FillSection(block: Block) -> Element {
@@ -132,8 +131,8 @@ fn FillSection(block: Block) -> Element {
     let done = move |_| doc.seal();
     let border = block.base.border.clone();
     let theme = doc.course.read().theme.colors.clone();
-    let fill = block.base.fill.clone().or_else(|| block.kind.default_fill()).map(|c| c.to_string()).unwrap_or_default();
-    let line = border.as_ref().map(|x| x.color.to_string()).unwrap_or_default();
+    let fill = paint::fill(&block);
+    let line = paint::line(&block);
     let (fill_theme, line_theme) = (theme.clone(), theme.clone());
     let (old_fill, old_line) = (fill.clone(), line.clone());
     rsx! {
@@ -141,31 +140,37 @@ fn FillSection(block: Block) -> Element {
             h3 { {tr("Fill and border")} }
             ColorField {
                 label: tr("Fill"),
-                value: block.base.fill.clone(),
-                on_change: setter(doc, &block, "fill", |x, c: Option<Color>| x.base.fill = c),
+                value: Color::try_from(fill.as_str()).ok(),
+                on_change: setter(doc, &block, "fill", |x, c: Option<Color>| paint::set_fill(x, c)),
                 on_done: done,
+            }
+            div { class: "studio-row",
+                button { r#type: "button", class: "studio-button small ghost", onclick: {
+                    let mut set = setter(doc, &block, "fill", |x, _: ()| paint::set_fill(x, None));
+                    move |_| { set(()); doc.seal(); }
+                }, {tr("No fill")} }
+                button { r#type: "button", class: "studio-button small ghost", onclick: {
+                    let mut set = setter(doc, &block, "border.width", |x, _: ()| paint::set_line(x, None));
+                    move |_| { set(()); doc.seal(); }
+                }, {tr("No outline")} }
             }
             div { class: "studio-grid",
                 NumberField { label: tr("Fill transparency %"), value: alpha::transparency(&fill, &theme), on_done: done,
-                    on_change: setter(doc, &block, "fill", move |x, v: f64| x.base.fill = Color::try_from(alpha::with_transparency(&old_fill, v, &fill_theme)).ok()) }
-                if border.is_some() {
-                    NumberField { label: tr("Border transparency %"), value: alpha::transparency(&line, &theme), on_done: done,
-                        on_change: setter(doc, &block, "border.color", move |x, v: f64| {
-                            if let (Some(b), Ok(c)) = (x.base.border.as_mut(), Color::try_from(alpha::with_transparency(&old_line, v, &line_theme))) {
-                                b.color = c;
-                            }
-                        }) }
+                    on_change: setter(doc, &block, "fill", move |x, v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&old_fill, v, &fill_theme)) { paint::set_fill(x, Some(c)) }) }
+                if !line.is_empty() {
+                    NumberField { label: tr("Border transparency %"), value: alpha::transparency(&line, &line_theme), on_done: done,
+                        on_change: setter(doc, &block, "border.color", move |x, v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&old_line, v, &theme)) { paint::set_line(x, Some(c)) }) }
                 }
                 NumberField { label: tr("Border"), value: border.as_ref().map(|x| x.width).unwrap_or(0.0), on_done: done,
                     on_change: setter(doc, &block, "border.width", |x, v: f64| x.base.border.get_or_insert_with(Default::default).width = v.clamp(0.0, MAX_BORDER_WIDTH)) }
                 NumberField { label: tr("Radius"), value: border.as_ref().map(|x| x.radius).unwrap_or(0.0), on_done: done,
-                    on_change: setter(doc, &block, "border.radius", |x, v: f64| x.base.border.get_or_insert_with(Default::default).radius = v.clamp(0.0, MAX_BORDER_RADIUS)) }
+                    on_change: setter(doc, &block, "border.radius", |x, v: f64| paint::set_corners(x, v)) }
             }
             ColorField {
                 label: tr("Border colour"),
-                value: border.as_ref().map(|x| x.color.clone()),
+                value: Color::try_from(paint::line(&block).as_str()).ok(),
                 // Clearing the text keeps the current colour: a border always has one.
-                on_change: setter(doc, &block, "border.color", |x, c: Option<Color>| if let Some(c) = c { x.base.border.get_or_insert_with(Default::default).color = c }),
+                on_change: setter(doc, &block, "border.color", |x, c: Option<Color>| if let Some(c) = c { paint::set_line(x, Some(c)) }),
                 on_done: done,
             }
         }
@@ -177,16 +182,18 @@ fn FillSection(block: Block) -> Element {
 fn LayerOrder(block: Block) -> Element {
     let doc = use_context::<Doc>();
     let course = doc.course.read().clone();
-    let Some((parent, index)) = locate(&course, block.id()) else { return rsx! {} };
-    let count = doc.current_slide().map(|s| s.base.blocks.len()).unwrap_or(0);
+    let Some((_, at, count)) = stack::place(&course, block.id()) else { return rsx! {} };
     let mv = move |to: usize| {
-        doc.edit(Op::MoveBlock { id: block.id().clone(), parent: parent.clone(), index: to }, None);
+        let op = stack::restack(&doc.course.peek(), block.id(), to);
+        if let Some(op) = op {
+            doc.edit(op, None);
+        }
     };
     let (back, fwd) = (mv.clone(), mv);
     rsx! {
         div { class: "studio-row",
-            button { r#type: "button", class: "studio-button small ghost", disabled: index == 0, onclick: move |_| back(index - 1), {tr("Send back")} }
-            button { r#type: "button", class: "studio-button small ghost", disabled: index + 1 >= count, onclick: move |_| fwd(index + 1), {tr("Bring forward")} }
+            button { r#type: "button", class: "studio-button small ghost", disabled: at == 0, onclick: move |_| back(at - 1), {tr("Send back")} }
+            button { r#type: "button", class: "studio-button small ghost", disabled: at + 1 >= count, onclick: move |_| fwd(at + 1), {tr("Bring forward")} }
         }
     }
 }

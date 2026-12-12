@@ -172,13 +172,14 @@ fn text_in_shapes_sits_on_the_shape() {
               <p:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:t>Go</a:t></a:r></a:p></p:txBody></p:sp>";
     let got = run(&one(sp));
     let bl = blocks(&got.course, 0);
-    assert_eq!(bl.len(), 2, "a shape and a text block");
-    assert!(matches!(bl[0].kind, BlockKind::Shape { shape: ShapeKind::Rectangle, .. }));
-    assert!(bl[0].base.layer_order < bl[1].base.layer_order);
+    assert_eq!(bl.len(), 1, "one object, as in PowerPoint");
+    assert_eq!(bl[0].base.fill.as_ref().map(|c| c.as_str()), Some("#4472c4"));
     let r = bl[0].base.border.as_ref().expect("rounded corners").radius;
     close(r, 96.0 / 6.0);
-    assert_eq!(style(&bl[1]).color.as_str(), "#ffffff", "the shape style's font colour");
-    assert_eq!(html(&bl[1]), "<p>Go</p>");
+    close(bl[0].base.size.width, 192.0);
+    close(style(&bl[0]).inset.as_ref().expect("the shape's text margins").left, 9.6);
+    assert_eq!(style(&bl[0]).color.as_str(), "#ffffff", "the shape style's font colour");
+    assert_eq!(html(&bl[0]), "<p>Go</p>");
 }
 
 #[test]
@@ -591,9 +592,9 @@ fn smartart_is_drawn_from_its_saved_drawing() {
     let got = run(&spec);
     let group = &blocks(&got.course, 0)[0];
     let BlockKind::Group { children } = &group.kind else { panic!("{:?}", group.kind) };
-    assert_eq!(children.len(), 2, "the box and its text");
+    assert_eq!(children.len(), 1, "a box with its text");
     close(children[0].base.position.x, group.base.size.width / 2.0);
-    assert_eq!(html(&children[1]), "<p>Plan</p>");
+    assert_eq!(html(&children[0]), "<p>Plan</p>");
 }
 
 #[test]

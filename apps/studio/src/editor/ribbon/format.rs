@@ -7,7 +7,7 @@ use scormcraft_core::{Color, MediaSrc};
 
 use super::home::ArrangeGroup;
 use super::{Big, BigUpload, ColorPick, Group, NumberBox, Stack};
-use crate::editor::{actions, alpha};
+use crate::editor::{actions, alpha, paint};
 use crate::editor::ui::Ui;
 use crate::editor::Doc;
 use crate::i18n::{mark, tr};
@@ -15,7 +15,6 @@ use crate::trf;
 
 /// Border width and radius bounds, as `scormcraft-core` validates them.
 const MAX_BORDER_WIDTH: f64 = 100.0;
-const MAX_BORDER_RADIUS: f64 = 1000.0;
 
 #[component]
 pub fn FormatTab() -> Element {
@@ -23,7 +22,8 @@ pub fn FormatTab() -> Element {
     let mut ui = use_context::<Ui>();
     let blocks = actions::selected_blocks(doc);
     let Some(b) = blocks.first().cloned() else { return rsx! {} };
-    let fill = b.base.fill.clone().or_else(|| b.kind.default_fill()).map(|c| c.to_string()).unwrap_or_default();
+    let fill = paint::fill(&b);
+    let line = paint::line(&b);
     let border = b.base.border.clone().unwrap_or_default();
     let is_picture = matches!(b.kind, BlockKind::Image { .. });
     let pane = (ui.format_pane)();
@@ -39,25 +39,21 @@ pub fn FormatTab() -> Element {
         Group { label: mark("Styles"),
             Stack {
                 ColorPick { icon: "fill", label: tr("Fill"), value: fill.clone(),
-                    on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "fill", move |x| x.base.fill = Some(c.clone())) } }
-                ColorPick { icon: "border", label: tr("Outline"), value: border.color.to_string(),
-                    on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "border.color", move |x| x.base.border.get_or_insert_with(Default::default).color = c.clone()) } }
+                    on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "fill", move |x| paint::set_fill(x, Some(c.clone()))) } }
+                ColorPick { icon: "border", label: tr("Outline"), value: line.clone(),
+                    on_pick: move |hex: String| if let Ok(c) = Color::try_from(hex) { actions::patch_selected(doc, "border.color", move |x| paint::set_line(x, Some(c.clone()))) } }
+                button { r#type: "button", class: "studio-button small ghost", onclick: move |_| actions::patch_selected_once(doc, "fill", |x| paint::set_fill(x, None)), {tr("No fill")} }
+                button { r#type: "button", class: "studio-button small ghost", onclick: move |_| actions::patch_selected_once(doc, "border.width", |x| paint::set_line(x, None)), {tr("No outline")} }
             }
             Stack {
                 NumberBox { label: tr("Outline"), unit: "px", value: border.width,
                     on_change: move |v: f64| actions::patch_selected(doc, "border.width", move |x| x.base.border.get_or_insert_with(Default::default).width = v.clamp(0.0, MAX_BORDER_WIDTH)) }
                 NumberBox { label: tr("Corners"), unit: "px", value: border.radius,
-                    on_change: move |v: f64| actions::patch_selected(doc, "border.radius", move |x| x.base.border.get_or_insert_with(Default::default).radius = v.clamp(0.0, MAX_BORDER_RADIUS)) }
+                    on_change: move |v: f64| actions::patch_selected(doc, "border.radius", move |x| paint::set_corners(x, v)) }
                 NumberBox { label: tr("Fill transparency"), unit: "%", value: see_through,
-                    on_change: move |v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&fill, v, &fill_theme)) { actions::patch_selected(doc, "fill", move |x| x.base.fill = Some(c.clone())) } }
-                NumberBox { label: tr("Outline transparency"), unit: "%", value: alpha::transparency(border.color.as_str(), &line_theme),
-                    on_change: move |v: f64| {
-                        let theme = theme.clone();
-                        actions::patch_selected(doc, "border.color", move |x| {
-                            let b = x.base.border.get_or_insert_with(Default::default);
-                            if let Ok(c) = Color::try_from(alpha::with_transparency(b.color.as_str(), v, &theme)) { b.color = c; }
-                        })
-                    } }
+                    on_change: move |v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&fill, v, &fill_theme)) { actions::patch_selected(doc, "fill", move |x| paint::set_fill(x, Some(c.clone()))) } }
+                NumberBox { label: tr("Outline transparency"), unit: "%", value: alpha::transparency(&line, &line_theme),
+                    on_change: move |v: f64| if let Ok(c) = Color::try_from(alpha::with_transparency(&line, v, &theme)) { actions::patch_selected(doc, "border.color", move |x| paint::set_line(x, Some(c.clone()))) } }
                 NumberBox { label: tr("Opacity"), unit: "%", value: b.base.opacity * 100.0,
                     on_change: move |v: f64| actions::patch_selected(doc, "opacity", move |x| x.base.opacity = (v / 100.0).clamp(0.0, 1.0)) }
             }

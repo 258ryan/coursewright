@@ -20,7 +20,7 @@ mod table;
 use std::collections::HashMap;
 
 use scormcraft_core::schema::{BorderStyle, 
-    Block, BlockKind, ClipPath, ClipPreset, ClipPresetParams, Fill, ImageBlockFit, ImageCrop, ImageFit, Localized, Position, ShapeKind, Size, VideoProvider,
+    Block, BlockKind, Sides, ClipPath, ClipPreset, ClipPresetParams, Fill, ImageBlockFit, ImageCrop, ImageFit, Localized, Position, ShapeKind, Size, VideoProvider,
 };
 use scormcraft_core::{Color, Id, LocaleKey, MediaSrc};
 use roxmltree::Node;
@@ -277,6 +277,8 @@ impl<'w, 'p> Walker<'w, 'p> {
         let prst = ctx.chain.iter().rev().find_map(|n| sp_pr(*n).and_then(|s| xml::child(s, "prstGeom")).and_then(|g| xml::attr(g, "prst"))).map(str::to_owned);
         let custom = prst.is_none() && sp_pr(sp).is_some_and(|s| xml::child(s, "custGeom").is_some());
         let (fill, line) = self.fill_and_line(&ctx);
+        // A filled rectangle whose text can ride inside it: kept until the text is converted.
+        let mut backing = None;
         let has_text = xml::child(sp, "txBody").is_some_and(|t| !xml::text_of(t).trim().is_empty());
 
         if prst.as_deref().is_some_and(geom::is_line) && !has_text {
@@ -319,15 +321,22 @@ impl<'w, 'p> Walker<'w, 'p> {
             }
             let shadow = ctx.chain.iter().rev().find_map(|n| sp_pr(*n).and_then(|s| xml::child(s, "effectLst"))).and_then(|e| paint::read_shadow(e, self.pal, space.len(1.0, 0.0).0));
             let block = self.shape_block(&ctx.xf, space, plan, fill.as_ref(), &line, shadow, part);
-            let block = self.finish(block, cnv, rotation(&ctx.xf, plan), part);
-            out.push(block);
+            // PowerPoint's box with words in it is one object; a flipped or
+            // turned one, or one with its own text frame, needs two.
+            let one = has_text && plan.kind == ShapeKind::Rectangle && plan.turn == 0.0 && !plan.mirror && !ctx.xf.flip_h && !ctx.xf.flip_v && xml::child(sp, "txXfrm").is_none();
+            if one {
+                backing = Some(block);
+            } else {
+                let block = self.finish(block, cnv, rotation(&ctx.xf, plan), part);
+                out.push(block);
+            }
         }
         if has_text {
             // SmartArt drawings place a shape's text in a frame of its own.
             if let Some(t) = xml::child(sp, "txXfrm").and_then(Xfrm::read) {
                 ctx.xf = t;
             }
-            self.text_for(&ctx, space, part, out);
+            self.text_for(&ctx, space, part, backing, out);
         }
     }
 
@@ -401,22 +410,55 @@ impl<'w, 'p> Walker<'w, 'p> {
         stack
     }
 
-    fn text_for(&mut self, ctx: &ShapeCtx, space: &Space, part: &Part, out: &mut Vec<Block>) {
-        let Some(txbody) = xml::child(ctx.sp, "txBody") else { return };
+    /// The shape's text; inside `backing`, the shape itself, when it is one
+    /// block's worth.
+    fn text_for(&mut self, ctx: &ShapeCtx, space: &Space, part: &Part, mut backing: Option<Block>, out: &mut Vec<Block>) {
+        let Some(txbody) = xml::child(ctx.sp, "txBody") else {
+            if let Some(b) = backing {
+                let b = self.finish(b, ctx.cnv, ctx.xf.rot, part);
+                out.push(b);
+            }
+            return;
+        };
         let stack = self.style_stack(ctx);
         let body_nodes: Vec<Node> = ctx.chain.iter().filter_map(|n| xml::child(*n, "txBody").and_then(|t| xml::child(t, "bodyPr"))).collect();
         let body = BodyProps::merge(&body_nodes);
         if body.vertical_text {
             self.note("vertical text is shown horizontally.");
         }
-        let Some(t) = self.convert_text(txbody, &stack, &body, part.rels) else { return };
+        let Some(t) = self.convert_text(txbody, &stack, &body, part.rels) else {
+            if let Some(b) = backing {
+                let b = self.finish(b, ctx.cnv, ctx.xf.rot, part);
+                out.push(b);
+            }
+            return;
+        };
         if self.on_slide {
             let first = t.plain.lines().find(|l| !l.trim().is_empty()).unwrap_or("").to_owned();
             self.titles.push(TitleCandidate { is_title: ctx.ph_kind.is_some_and(|k| class(k) == "title"), px: t.max_px, text: first });
         }
         let (pos, size) = text_box(&ctx.xf, space, &body);
         let jump = t.jump.clone();
-        let blocks = self.text_blocks(t, pos, size, ctx.xf.rot);
+        let mut blocks = self.text_blocks(t, pos, size, ctx.xf.rot);
+        if let Some(mut shape) = backing.take() {
+            match blocks.as_mut_slice() {
+                [text] => {
+                    let (l, top) = space.len(body.insets[0], body.insets[1]);
+                    let (r, bottom) = space.len(body.insets[2], body.insets[3]);
+                    if let BlockKind::Text { style, .. } = &mut text.kind {
+                        style.inset = Some(Sides { top, right: r, bottom, left: l });
+                    }
+                    let kind = text.kind.clone();
+                    shape.kind = kind;
+                    *text = shape;
+                }
+                // Too long for one block: the box stays behind its parts.
+                _ => {
+                    let b = self.finish(shape, ctx.cnv, ctx.xf.rot, part);
+                    out.push(b);
+                }
+            }
+        }
         let mut first = true;
         for b in blocks {
             let b = self.finish(b, if first { ctx.cnv } else { None }, ctx.xf.rot, part);
