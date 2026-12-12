@@ -118,6 +118,8 @@ fn convert_one<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, kids
             "pic" | "svgimage" | "char" => image(sh, node, &geo),
             t if t.starts_with("clkArea") => Some(hotspot(sh, node, &geo)),
             "slider" => slider(sh, node, &geo),
+            "dial" => dial(sh, node, &geo),
+            "freeForm" => drawn_line(node, &geo),
             "video" => video(sh, node, &geo),
             "marker" => marker(sh, node, &geo),
             "group" => {
@@ -301,7 +303,13 @@ fn animations(sh: &mut Shared, n: Node, id: &scormcraft_core::Id, t: Option<Timi
         let exit = phase.tag_name().name() == "exit";
         for effect in phase.children().filter(|c| c.is_element()) {
             let name = effect.tag_name().name();
-            let Some(kind) = effect_kind(exit, name, effect.attribute("dir").unwrap_or_default()) else {
+            // No wipe out or random effect here: the nearest is a fade.
+            let faded = matches!((exit, name), (true, "wipe") | (_, "random"));
+            if faded {
+                sh.notes.count(format!("{} effect \"{name}\" became a fade", if exit { "exit" } else { "entrance" }));
+            }
+            let stand_in = faded.then_some(if exit { AnimationType::FadeOut } else { AnimationType::FadeIn });
+            let Some(kind) = stand_in.or_else(|| effect_kind(exit, name, effect.attribute("dir").unwrap_or_default())) else {
                 sh.notes.count(format!("{} effect \"{name}\" has no match in SCORMCraft and was dropped", if exit { "exit" } else { "entrance" }));
                 continue;
             };
@@ -407,7 +415,10 @@ fn decorate<'d>(
     }
 
     // A group's children carry their own times.
-    let times = timing.filter(|_| !is_group);
+    // A sound waiting to be played stays for as long as the slide does: its
+    // time on the timeline is only its own length.
+    let waiting = matches!(block.kind, BlockKind::Audio { autoplay: false, .. });
+    let times = timing.filter(|_| !is_group && !waiting);
     if let Some(t) = times {
         apply_timing(block, t);
     }
@@ -1048,7 +1059,9 @@ fn fitted_size(text: &str, size: f64, line_height: f64, w: f64, h: f64) -> Optio
 /// The character that draws a Storyline button icon.
 fn icon_glyph(name: &str) -> Option<&'static str> {
     let key: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
-    Some(match key.as_str() {
+    // "ArrowLeft1" is the second drawing of the same arrow.
+    let key = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    Some(match key {
         "plus" | "add" => "+",
         "minus" | "subtract" => "\u{2212}",
         "check" | "checkmark" | "tick" => "\u{2713}",
@@ -1340,6 +1353,37 @@ fn slider(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
     Some(new_block(geo, kind))
 }
 
+/// A dial, bound to its number variable when it has one.
+fn dial(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
+    let data = child(node, "dialData")?;
+    let variable_id = guid(data, "varG").and_then(|g| sh.vars.get(g)).filter(|(_, kind)| *kind == VarType::Number).map(|(id, _)| id.clone());
+    let values = child(data, "values");
+    let min = values.and_then(|v| num(v, "start")).filter(|v| v.is_finite()).unwrap_or(0.0);
+    let max = values.and_then(|v| num(v, "end")).filter(|v| v.is_finite() && *v > min).unwrap_or(min + 100.0);
+    let step = num(data, "increment").filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
+    let fill_color = paint(node).fill.as_deref().filter(|f| *f != "transparent").and_then(color_of).unwrap_or_else(|| Color::hex("#2563eb"));
+    let kind = BlockKind::Dial { min, max, step, default_value: min, variable_id, label: None, track_color: Color::hex("#d1d5db"), fill_color };
+    Some(new_block(geo, kind))
+}
+
+/// A line drawn through points given as fractions of the object's box.
+fn drawn_line(node: Node, geo: &Geo) -> Option<Block> {
+    let points: Vec<String> = child(node, "pts")?
+        .children()
+        .filter_map(|p| Some((num(p, "x")?, num(p, "y")?)))
+        .take(MAX_PATH_POINTS)
+        .map(|(x, y)| format!("{:.1},{:.1}", x * geo.w, y * geo.h))
+        .collect();
+    let (colour, width) = paint_with(node, false).line.filter(|(_, w)| *w > 0.0)?;
+    let markup = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\" overflow=\"visible\"><polyline points=\"{}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"{width}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+        points.join(" "),
+        w = geo.w,
+        h = geo.h
+    );
+    (points.len() > 1).then(|| new_block(geo, BlockKind::Svg { src: String::new(), markup: Some(markup) }))
+}
+
 fn marker(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
     let props = child(node, "markerProps");
     let part = |name: &str| props.and_then(|p| child(p, name)).and_then(|s| text_of(s, None)).map(|t| t.plain).unwrap_or_default();
@@ -1405,7 +1449,11 @@ fn sound<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, geo: &Geo,
     let captions_guid = props.and_then(|p| guid(p, "ccG")).map(str::to_owned);
     let dur = timing.map_or(0.0, |t| t.dur_ms);
     let limit = if dur > 0.0 { dur } else { MAX_AUDIO_MS };
-    let on_slide = frame.layer.is_none() && frame.depth == 0 && sc.audio.is_none();
+    // A sound that waits to be played, or that triggers hang on, has to be
+    // an object; narration starts by itself.
+    let waits = props.and_then(|p| p.attribute("advMode")) == Some("user");
+    let triggered = child(node, "trigLst").is_some_and(|l| children(l, "trig").next().is_some());
+    let on_slide = frame.layer.is_none() && frame.depth == 0 && sc.audio.is_none() && !waits && !triggered;
     let src = MediaSrc::try_from(placeholder).ok()?;
 
     if on_slide {
@@ -1436,7 +1484,7 @@ fn sound<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, geo: &Geo,
     if frame.layer.is_none() {
         sh.notes.count("extra sounds on a slide became hidden audio blocks");
     }
-    Some(new_block(geo, BlockKind::Audio { src, autoplay: true, voiceover: None, captions, show_on_canvas: Some(false) }))
+    Some(new_block(geo, BlockKind::Audio { src, autoplay: !waits, voiceover: None, captions, show_on_canvas: Some(false) }))
 }
 
 #[cfg(test)]

@@ -791,6 +791,7 @@ impl Player {
             }
         }
         fx.push(Effect::SlideEntered { slide_id: slide.id().clone(), revisit });
+        self.refresh_score_variables();
         queue.push_back((TriggerEvent::SlideStart, depth));
         queue.extend(started.into_iter().map(|layer_id| (TriggerEvent::LayerStart { layer_id }, depth)));
     }
@@ -1628,6 +1629,28 @@ impl Player {
             out.insert(format!("*.{k}"), shown(v));
         }
         out
+    }
+
+    /// Variables named as Storyline names a quiz's (`Results.ScorePoints`,
+    /// `Quiz1.PassPercent`) hold the current figures, so conditions can
+    /// compare them.
+    fn refresh_score_variables(&mut self) {
+        let figures = self.text_values();
+        let fresh: Vec<(Id, f64)> = self
+            .course
+            .variables
+            .iter()
+            .filter_map(|v| {
+                let (quiz, name) = v.name.split_once('.')?;
+                if quiz != "Results" && !quiz.starts_with("Quiz") {
+                    return None;
+                }
+                Some((v.id.clone(), figures.get(&format!("*.{name}"))?.parse().ok()?))
+            })
+            .collect();
+        for (id, value) in fresh {
+            self.state.variables.set(&id, ScalarValue::Number(value));
+        }
     }
 
     /// Score as a percentage, if the route assesses anything.

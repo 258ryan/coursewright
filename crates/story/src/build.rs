@@ -122,6 +122,9 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
         slides: slide_ids,
         backgrounds: layout_backgrounds(pkg, &schemes, &layouts),
         pass_score: story.pass_score,
+        stage: story.stage.unwrap_or((960.0, 540.0)),
+        scene_ids: Vec::new(),
+        scene_at: 0,
         slide_names: summary_names(pkg),
         slide_media: Vec::new(),
         stand_ins: HashMap::new(),
@@ -135,6 +138,13 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
 
     let mut scenes: Vec<Scene> = Vec::new();
     let mut number = 0;
+    sh.scene_ids = story
+        .scenes
+        .iter()
+        .zip(&docs)
+        .filter(|(_, slides)| slides.iter().flatten().any(|d| d.root_element().tag_name().name() == "sld"))
+        .map(|(scene, _)| (scene.guid.clone(), Id::with_prefix("scene")))
+        .collect();
     for (si, scene) in story.scenes.iter().enumerate() {
         let mut slides: Vec<Slide> = Vec::new();
         for (li, doc) in docs[si].iter().enumerate() {
@@ -148,6 +158,7 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
                 continue;
             }
             sh.slide_media = slide_media(pkg, &scene.slides[li]);
+            sh.scene_at = scenes.len();
             let root = doc.root_element();
             let layout = attr(root, "layoutG").and_then(|g| layouts.get(g));
             // Theme colours and fonts are the slide's master's.
@@ -158,7 +169,7 @@ pub fn build(mut package: Package) -> Result<Imported, ImportError> {
         }
         let name = if scene.name.trim().is_empty() { format!("Scene {}", scenes.len() + 1) } else { scene.name.trim().to_owned() };
         scenes.push(Scene {
-            id: Id::with_prefix("scene"),
+            id: sh.scene_ids.get(scenes.len()).map_or_else(|| Id::with_prefix("scene"), |(_, id)| id.clone()),
             name: name.chars().take(scormcraft_core::limits::MAX_NAME).collect(),
             description: None,
             slides,

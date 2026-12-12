@@ -598,6 +598,7 @@ pub fn BlockView(
     // image, a shape) is a button to the keyboard: it takes Tab, and Enter or
     // Space is a click.
     let keyboard = !env.editing && !a11y.decorative && !is_control(&block.kind) && has_click_trigger(&env.course(), &id);
+    let anywhere = matches!(block.kind, BlockKind::Hotspot { .. }) && block.base.name.as_deref() == Some("Click anywhere");
     let role = a11y.role.clone().or(keyboard.then(|| "button".to_owned()));
     let label = label.or_else(|| keyboard.then(|| unnamed(&block)).flatten());
     let key_id = id.clone();
@@ -607,6 +608,7 @@ pub fn BlockView(
     rsx! {
         div {
             class: "scormcraft-block scormcraft-block-{block.kind.type_name()} state-{state} {classes}",
+            "data-anywhere": anywhere.then_some("true"),
             "data-id": "{id}",
             style: "{style}",
             "aria-hidden": if a11y.decorative { "true" } else { "false" },

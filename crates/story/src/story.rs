@@ -59,6 +59,7 @@ pub struct MediaItem {
 
 #[derive(Debug, Clone)]
 pub struct SceneRef {
+    pub guid: String,
     pub name: String,
     /// Package paths of the scene's slides, in order.
     pub slides: Vec<String>,
@@ -100,7 +101,7 @@ impl Story {
                 let slides: Vec<String> = child(scene, "sldIdLst")
                     .map(|l| children(l, "sldId").filter_map(|s| rels.get(s.text()?.trim()).cloned()).collect())
                     .unwrap_or_default();
-                story.scenes.push(SceneRef { name: attr(scene, "name").unwrap_or_default().to_owned(), slides });
+                story.scenes.push(SceneRef { guid: attr(scene, "g").unwrap_or_default().to_owned(), name: attr(scene, "name").unwrap_or_default().to_owned(), slides });
             }
         }
         story.stage = child(root, "propLst").and_then(|props| {
@@ -137,7 +138,11 @@ fn slide_targets(pkg: &Package) -> HashMap<String, String> {
 }
 
 fn var(n: Node) -> Option<StoryVar> {
-    if n.attribute("type") != Some("user") {
+    // Besides the author's own, the score variables of a results slide
+    // (`Results.ScorePoints`): the player keeps those up to date by name.
+    let score = n.attribute("type") == Some("prop")
+        && n.attribute("name").and_then(|v| v.split_once('.')).is_some_and(|(_, k)| matches!(k, "ScorePoints" | "ScorePercent" | "PassPoints" | "PassPercent"));
+    if n.attribute("type") != Some("user") && !score {
         return None;
     }
     let kind = match n.attribute("dataType")? {
@@ -244,7 +249,7 @@ mod tests {
     fn reads_variables_scenes_media_and_settings() {
         let s = Story::read(&package()).unwrap();
         let vars: Vec<_> = s.vars.iter().map(|v| (v.name.as_str(), v.kind, v.value.as_str())).collect();
-        assert_eq!(vars, [("Score", VarType::Number, "3"), ("Name", VarType::Text, "Ann"), ("Done", VarType::Bool, "true")]);
+        assert_eq!(vars, [("Score", VarType::Number, "3"), ("Name", VarType::Text, "Ann"), ("Done", VarType::Bool, "true"), ("Quiz1.ScorePoints", VarType::Number, "0")]);
         assert_eq!(s.scenes.len(), 2);
         assert_eq!(s.scenes[0].name, "Intro");
         assert_eq!(s.scenes[0].slides, ["story/slides/slide.xml", "story/slides/slide2.xml"]);

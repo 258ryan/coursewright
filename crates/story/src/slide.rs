@@ -76,8 +76,14 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
         .collect();
     layer_nodes.extend(feedback.iter().copied().filter(|l| attr(*l, "g").is_some_and(|g| shown.contains(&g))));
 
+    // A layout's own layers (a "Contact" or "How to" popup its header opens)
+    // belong to every slide built on it.
+    if let Some(l) = layout {
+        layer_nodes.extend(child(l.node, "sldLayerLst").into_iter().flat_map(|list| children(list, "sldLayer")));
+    }
+
     let (previous_slide, next_slide) = attr(root, "g").and_then(|g| sh.neighbours.get(g)).cloned().unwrap_or_default();
-    let mut sc = Scope { triggered: path::triggered(root), previous_slide, next_slide, ..Scope::default() };
+    let mut sc = Scope { triggered: path::triggered(root), previous_slide, next_slide, anywhere: Id::with_prefix("hotspot"), ..Scope::default() };
     for l in &layer_nodes {
         if let Some(g) = attr(*l, "g") {
             sc.layers.insert(g.to_owned(), Id::with_prefix("layer"));
@@ -184,6 +190,10 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     if triggers.len() > MAX_TRIGGERS {
         sh.notes.count("triggers beyond 200 on a slide were skipped");
         triggers.truncate(MAX_TRIGGERS);
+    }
+
+    if triggers.iter().any(|t| matches!(&t.event, TriggerEvent::Click { target_id } if *target_id == sc.anywhere)) {
+        lay_under(sh, &mut blocks, sc.anywhere.clone());
     }
 
     let mut base = base(id, name);
@@ -436,6 +446,23 @@ fn letters(html: &str) -> usize {
             !tag
         })
         .count()
+}
+
+/// The hotspot "click anywhere on the slide" triggers wait for: the size of
+/// the stage, under every other object.
+fn lay_under(sh: &Shared, blocks: &mut Vec<scormcraft_core::schema::Block>, id: Id) {
+    use scormcraft_core::schema::{Block, BlockKind, HotspotShape, Position, Size};
+    for b in blocks.iter_mut() {
+        b.base.layer_order += 1;
+    }
+    let (width, height) = sh.stage;
+    let kind = BlockKind::Hotspot { shape: HotspotShape::default(), points: None, feedback: None, action: None };
+    let mut under = Block::new(Position { x: 0.0, y: 0.0 }, Size { width, height }, kind);
+    under.base.id = id;
+    under.base.name = Some("Click anywhere".into());
+    under.base.layer_order = 0;
+    under.base.cursor = Some(scormcraft_core::schema::Cursor::Pointer);
+    blocks.insert(0, under);
 }
 
 /// What the slide itself paints behind its objects: a picture, a colour, or a

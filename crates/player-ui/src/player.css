@@ -127,6 +127,10 @@ body { background: var(--scormcraft-bg); color: var(--scormcraft-text); font: 15
 .scormcraft-button.secondary { padding: 0 16px; background: var(--scormcraft-surface); color: var(--scormcraft-text); border-color: var(--scormcraft-border); font-weight: 600; }
 .scormcraft-button:disabled { opacity: .5; cursor: default; }
 .scormcraft-layer-pass > * { pointer-events: auto; }
+/* "Click anywhere on the slide": pictures and words with nothing of their own
+   to do let the click through to the hotspot beneath, which shows nothing. */
+.scormcraft-block[data-anywhere] button:hover { background: transparent !important; box-shadow: none !important; }
+:has(> [data-anywhere]) > .scormcraft-block:is(.scormcraft-block-text, .scormcraft-block-image, .scormcraft-block-shape, .scormcraft-block-svg):not([tabindex]) { pointer-events: none; }
 /* The player's own controls answer the pointer, in any theme's colours. */
 :is(.scormcraft-button, .scormcraft-icon, .scormcraft-round, .scormcraft-pill-button):not(:disabled):hover { filter: brightness(.92); }
 :is(.scormcraft-button, .scormcraft-icon, .scormcraft-round, .scormcraft-pill-button):not(:disabled):active { filter: brightness(.82); }

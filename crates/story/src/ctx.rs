@@ -55,6 +55,11 @@ pub struct Shared<'p> {
     pub backgrounds: HashMap<String, String>,
     /// The quiz pass mark, 0..=100.
     pub pass_score: Option<f64>,
+    /// The scenes that have slides, by guid, and the one being converted.
+    pub scene_ids: Vec<(String, Id)>,
+    pub scene_at: usize,
+    /// The stage slides are laid out on.
+    pub stage: (f64, f64),
     /// Slide names from the file's summary, for slides that carry none.
     pub slide_names: HashMap<String, String>,
     /// Media files the current slide lists, for pictures whose original is gone.
@@ -244,6 +249,8 @@ pub struct Scope<'d> {
     /// The first narration on the slide itself.
     pub audio: Option<SlideAudio>,
     pub audio_start_ms: f64,
+    /// What a "click anywhere on the slide" trigger waits for.
+    pub anywhere: scormcraft_core::Id,
     /// The slide layout's placeholders by guid: an object filling one
     /// (`<ph g="…">`) takes the fill and alignment it doesn't set itself.
     pub placeholders: Rc<HashMap<String, Node<'d, 'd>>>,

@@ -23,6 +23,11 @@ const URL_IN_NOTE: usize = 60;
 const NO_CUE_POINT: &str = "-2147483648";
 
 pub fn convert(sh: &mut Shared, sc: &Scope, p: &Pending) -> Vec<Trigger> {
+    // Storyline's own placeholder on question slides ("fakeTrigger"), which
+    // it never runs.
+    if p.trig.attribute("type") == Some("internal") && p.trig.attribute("name") == Some("fakeTrigger") {
+        return Vec::new();
+    }
     let Some(data) = child(p.trig, "data") else { return Vec::new() };
     // A slide's "when the state of these objects changes to ..." is one
     // trigger per object; every other trigger has the one event.
@@ -151,10 +156,10 @@ fn event(sh: &mut Shared, sc: &Scope, owner: &Owner, data: Node) -> Option<Trigg
         (Owner::Slide, "OnClick") if data.attribute("NavigationIntent") == Some("Previous") => TriggerEvent::PrevButton,
         // The Submit button already submits the answers.
         (Owner::Slide, "OnClick") if matches!(data.attribute("action"), Some("submitInteraction" | "SubmitQuizSL")) => return None,
-        (Owner::Slide, "OnClick") => {
-            sh.notes.count("triggers on a click anywhere on the slide were skipped");
-            return None;
-        }
+        // Anywhere on the slide: a click on the hotspot laid under it all.
+        (Owner::Slide, "OnClick") => TriggerEvent::Click { target_id: sc.anywhere.clone() },
+        // A sound or video that has played to its end.
+        (Owner::Object(o), "OnMediaComplete") => TriggerEvent::MediaComplete { object_id: o.id.clone() },
         (_, other) => {
             sh.notes.count(format!("triggers on the \"{other}\" event were skipped"));
             return None;
@@ -219,10 +224,40 @@ fn actions(sh: &mut Shared, sc: &Scope, owner: &Owner, data: Node, changed: Opti
                 None => None,
             };
             let Some(layer_id) = layer else {
-                sh.notes.count("layer triggers with no layer to act on were skipped");
+                // "Hide this layer" on an object that is not on a layer (a
+                // layout's close button shown with the slide) does nothing
+                // in Storyline either.
+                if showing || sub != "me" {
+                    sh.notes.count("layer triggers with no layer to act on were skipped");
+                }
                 return Vec::new();
             };
             vec![if showing { TriggerAction::ShowLayer { layer_id } } else { TriggerAction::HideLayer { layer_id } }]
+        }
+        "jumpToScene" => {
+            let named = child(data, "scene").and_then(|s| guid(s, "jumpG"));
+            let at = match named {
+                Some(g) => sh.scene_ids.iter().position(|(scene, _)| scene == g),
+                None if sub == "prev" => sh.scene_at.checked_sub(1),
+                None => Some(sh.scene_at + 1),
+            };
+            // Past the last scene there is nowhere to go, in Storyline too.
+            match at.and_then(|i| sh.scene_ids.get(i)) {
+                Some((_, id)) => vec![TriggerAction::GoToScene { scene_id: id.clone() }],
+                None => Vec::new(),
+            }
+        }
+        "playMedia" | "pauseMedia" | "stopMedia" => {
+            let media = child(data, "audio").and_then(|m| guid(m, "playG")).or_else(|| child(data, "video").and_then(|m| guid(m, "playG")));
+            let Some(object_id) = media.and_then(|g| sc.shapes.get(g)).map(|p| p.id.clone()) else {
+                sh.notes.count("media triggers with no sound or video on the slide were skipped");
+                return Vec::new();
+            };
+            vec![match action {
+                "playMedia" => TriggerAction::PlayMedia { object_id },
+                "pauseMedia" => TriggerAction::PauseMedia { object_id },
+                _ => TriggerAction::StopMedia { object_id },
+            }]
         }
         "changeShapeState" => state_change(sh, sc, owner, data, changed),
         "adjustVar" => set_variable(sh, data).into_iter().collect(),
@@ -451,6 +486,9 @@ mod tests {
             slides: HashMap::from([(SLIDE_G.to_owned(), Id::with_prefix("slide"))]),
             backgrounds: HashMap::new(),
             pass_score: None,
+            stage: (960.0, 540.0),
+            scene_ids: Vec::new(),
+            scene_at: 0,
             slide_names: HashMap::new(),
             slide_media: Vec::new(),
             stand_ins: HashMap::new(),
@@ -527,7 +565,7 @@ mod tests {
         let (t, _) = run(&data("OnClick", "hideSubSlide", "me", "<sldLayer/>"), Owner::Object(o), &w);
         assert_eq!(t.unwrap().actions, [TriggerAction::HideLayer { layer_id: layer }]);
         let (t, notes) = run(&data("OnClick", "hideSubSlide", "me", "<sldLayer/>"), Owner::Object(placed(0.0, 0.0, true, None)), &w);
-        assert!(t.is_none() && notes.len() == 1);
+        assert!(t.is_none() && notes.is_empty(), "off a layer, hiding this layer does nothing");
     }
 
     #[test]
@@ -597,7 +635,7 @@ mod tests {
         assert_eq!(ev(Owner::Slide, "OnEnd"), Some(TriggerEvent::TimelineEnd));
         assert_eq!(ev(Owner::Slide, "OnNextButtonClick"), Some(TriggerEvent::NextButton));
         assert_eq!(ev(Owner::Slide, "OnPrevButtonClick"), Some(TriggerEvent::PrevButton));
-        assert_eq!(ev(Owner::Slide, "OnClick"), None);
+        assert!(matches!(ev(Owner::Slide, "OnClick"), Some(TriggerEvent::Click { .. })), "anywhere on the slide");
         // On a layer, the timeline is the layer's own.
         let layer = Id::with_prefix("layer");
         assert_eq!(ev(Owner::Layer(layer.clone(), 4000.0), "OnStart"), Some(TriggerEvent::LayerStart { layer_id: layer.clone() }));
