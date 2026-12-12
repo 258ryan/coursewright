@@ -297,7 +297,10 @@ fn VoiceoverWindow() -> Element {
                             div { class: "vo-empty",
                                 Icon { name: "mic", size: 28 }
                                 p { {tr("This slide has no voiceover yet.")} }
-                                small { {tr("Upload a recording, or write a script and generate one with Kokoro. Then highlight parts of the waveform to make subtitles.")} }
+                                small {
+                                    if audio::CAN_RECORD { {tr("Record with your microphone, or upload a file. Then highlight parts of the waveform to make subtitles.")} }
+                                    else { {tr("Upload a recording, or write a script and generate one with Kokoro. Then highlight parts of the waveform to make subtitles.")} }
+                                }
                             }
                         },
                         (true, None) => rsx! { div { class: "vo-loading", {tr("Reading the recording…")} } },

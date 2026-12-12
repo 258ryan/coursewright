@@ -6,6 +6,7 @@
 //! The panels in the dock are the same components the floating layouts use,
 //! in a different container, so they work exactly as before.
 
+use scormcraft_core::schema::SlideKind;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -613,6 +614,11 @@ pub fn Dock() -> Element {
             }
             div { class: "dock-body",
                 match active {
+                    // On a question slide the question leads: it is in the properties.
+                    DockTab::Slide if !one_block && doc.current_slide().is_some_and(|s| matches!(s.kind, SlideKind::Quiz { .. })) => rsx! {
+                        DockSection { title: tr("Slide Properties"), open: ui.format_pane, inspector::Inspector {} }
+                        DockSection { title: tr("Triggers"), open: ui.triggers_pane, triggers::TriggersPane {} }
+                    },
                     DockTab::Slide => rsx! {
                         DockSection { title: tr("Triggers"), open: ui.triggers_pane, triggers::TriggersPane {} }
                         DockSection { title: if one_block { tr("Properties") } else { tr("Slide Properties") }, open: ui.format_pane, inspector::Inspector {} }

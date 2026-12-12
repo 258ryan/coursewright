@@ -48,12 +48,12 @@ pub fn Source(audio: Option<SlideAudio>) -> Element {
     rsx! {
         div { class: "vo-source",
             div { class: "vo-tabs", role: "tablist",
-                button { r#type: "button", role: "tab", class: if tab() == Tab::Generate { "vo-tab on" } else { "vo-tab" },
-                    "aria-selected": if tab() == Tab::Generate { "true" } else { "false" }, onclick: move |_| tab.set(Tab::Generate),
-                    Icon { name: "sparkle", size: 15 } {tr("Generate with Kokoro")} }
                 button { r#type: "button", role: "tab", class: if tab() == Tab::Record { "vo-tab on" } else { "vo-tab" },
                     "aria-selected": if tab() == Tab::Record { "true" } else { "false" }, onclick: move |_| tab.set(Tab::Record),
                     Icon { name: "mic", size: 15 } if audio::CAN_RECORD { {tr("Record or upload")} } else { {tr("Upload a recording")} } }
+                button { r#type: "button", role: "tab", class: if tab() == Tab::Generate { "vo-tab on" } else { "vo-tab" },
+                    "aria-selected": if tab() == Tab::Generate { "true" } else { "false" }, onclick: move |_| tab.set(Tab::Generate),
+                    Icon { name: "sparkle", size: 15 } {tr("Generate with Kokoro")} }
                 span { class: "studio-spacer" }
                 if has_audio {
                     span { class: "vo-made-by", "{made_by}" }

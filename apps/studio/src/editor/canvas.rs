@@ -265,7 +265,7 @@ pub fn Canvas() -> Element {
                         div { class: "canvas-question",
                             strong { {tr("Question")} }
                             span { "{prompt}" }
-                            span { class: "studio-muted", {tr("Learners answer in the player's question panel. Edit it in the Format pane.")} }
+                            span { class: "studio-muted", {tr("Learners answer in the player's question panel. Edit it in Slide Properties, on the right.")} }
                         }
                     }
                     div {

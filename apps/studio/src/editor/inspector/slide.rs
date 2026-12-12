@@ -44,6 +44,9 @@ pub(super) fn SlidePanel(slide: Slide) -> Element {
     let done = move |_| doc.seal();
     let locale = doc.course.read().metadata.language.to_string();
     rsx! {
+        if let SlideKind::Quiz { question } = &slide.kind {
+            QuestionPanel { slide: slide.clone(), question_kind: question.kind.clone(), prompt: question.base.prompt.get(&locale).unwrap_or_default().to_owned(), points: question.base.points, locale: locale.clone() }
+        }
         h2 { class: "studio-panel-title", {tr("Slide")} }
         section { class: "studio-section",
             TextField {
@@ -74,9 +77,6 @@ pub(super) fn SlidePanel(slide: Slide) -> Element {
         if let SlideKind::QuizPool { pool_id } = &slide.kind {
             super::super::pools::PoolPanel { slide: slide.clone(), pool_id: pool_id.clone() }
         }
-        if let SlideKind::Quiz { question } = &slide.kind {
-            QuestionPanel { slide: slide.clone(), question_kind: question.kind.clone(), prompt: question.base.prompt.get(&locale).unwrap_or_default().to_owned(), points: question.base.points, locale }
-        }
     }
 }
 
@@ -104,25 +104,6 @@ fn QuestionPanel(slide: Slide, question_kind: QuestionKind, prompt: String, poin
                 on_change: question_setter(doc, &slide, "question.prompt", move |q, v: String| set_text(&mut q.base.prompt, &loc, v)),
                 on_done: done,
             }
-            NumberField {
-                label: tr("Points"),
-                value: points,
-                on_change: question_setter(doc, &slide, "question.points", |q, v: f64| q.base.points = v.clamp(0.0, MAX_POINTS)),
-                on_done: done,
-            }
-            label { class: "studio-field wide",
-                span { {tr("Review slide when wrong")} }
-                select {
-                    title: tr("A learner who answers wrong can go to this slide from the feedback; the course's navigation rules don't stop it"),
-                    onchange: question_setter(doc, &slide, "question.remediation", |q, e: FormEvent| {
-                        q.base.remediation = Id::try_from(e.value()).ok().map(|slide_id| Remediation { slide_id });
-                    }),
-                    option { value: "", selected: remediation.is_none(), {tr("None")} }
-                    for (id, name) in others {
-                        option { key: "{id}", value: "{id}", selected: remediation.as_ref() == Some(&id), "{name}" }
-                    }
-                }
-            }
             match question_kind {
                 QuestionKind::MultipleChoice { choices, allow_multiple } => rsx! {
                     ChoicesEditor { slide: slide.clone(), choices, allow_multiple, locale }
@@ -149,6 +130,25 @@ fn QuestionPanel(slide: Slide, question_kind: QuestionKind, prompt: String, poin
                 QuestionKind::Sequence { items } => rsx! {
                     SequenceEditor { slide: slide.clone(), items, locale }
                 },
+            }
+            NumberField {
+                label: tr("Points"),
+                value: points,
+                on_change: question_setter(doc, &slide, "question.points", |q, v: f64| q.base.points = v.clamp(0.0, MAX_POINTS)),
+                on_done: done,
+            }
+            label { class: "studio-field wide",
+                span { {tr("Review slide when wrong")} }
+                select {
+                    title: tr("A learner who answers wrong can go to this slide from the feedback; the course's navigation rules don't stop it"),
+                    onchange: question_setter(doc, &slide, "question.remediation", |q, e: FormEvent| {
+                        q.base.remediation = Id::try_from(e.value()).ok().map(|slide_id| Remediation { slide_id });
+                    }),
+                    option { value: "", selected: remediation.is_none(), {tr("None")} }
+                    for (id, name) in others {
+                        option { key: "{id}", value: "{id}", selected: remediation.as_ref() == Some(&id), "{name}" }
+                    }
+                }
             }
         }
     }
