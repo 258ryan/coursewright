@@ -21,7 +21,8 @@
 //!   and shadow; theme colours resolved with their transforms.
 //! - Pictures as image blocks, cropped when the deck crops them; audio and
 //!   video as media blocks. Groups as groups. Tables as groups of boxes and text (very large
-//!   ones as lines of text).
+//!   ones as lines of text). SmartArt from its saved drawing; column, bar,
+//!   line, area, pie and doughnut charts redrawn as SVG.
 //! - Background colour, gradient or picture; speaker notes; transitions
 //!   (fade, push, wipe, cover, ...); entrance animations; links to URLs and
 //!   other slides as click triggers.
@@ -31,6 +32,7 @@
 
 mod archive;
 mod assets;
+mod chart;
 mod color;
 mod deck;
 mod error;

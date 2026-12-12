@@ -24,6 +24,7 @@ use scormcraft_core::schema::{
 };
 use scormcraft_core::{Color, Id, LocaleKey, MediaSrc};
 use roxmltree::Node;
+use scormcraft_core::limits::MAX_BLOCK_BLOB;
 
 use crate::color::Palette;
 use crate::deck::Deck;
@@ -679,6 +680,17 @@ impl<'w, 'p> Walker<'w, 'p> {
             let block = self.finish(Block::new(pos, size, kind), cnv, 0.0, part);
             out.push(block);
         } else if uri.contains("chart") {
+            let path = xml::child(data, "chart").and_then(|c| xml::rattr(c, "id")).and_then(|id| part.rels.path(id));
+            let ink = self.pal.text_color().css();
+            let markup = path.and_then(|p| self.deck.chart(&p, self.pal)).map(|c| crate::chart::draw(&c, size.width, size.height, &ink));
+            // A chart with too much in it to fit a block falls through to the placeholder.
+            if let Some(markup) = markup.filter(|m| m.len() <= MAX_BLOCK_BLOB) {
+                self.note("a chart was redrawn from its data; check it against the original.");
+                let kind = BlockKind::Svg { src: String::new(), markup: Some(markup) };
+                let block = self.finish(Block::new(pos, size, kind), cnv, 0.0, part);
+                out.push(block);
+                return;
+            }
             let title = xml::child(data, "chart").and_then(|c| xml::rattr(c, "id")).and_then(|id| part.rels.path(id)).and_then(|p| self.deck.chart_title(&p));
             self.note(match &title {
                 Some(t) => format!("the chart \"{}\" was not imported; rebuild it in SCORMCraft.", t.chars().take(60).collect::<String>()),

@@ -6,6 +6,8 @@ use scormcraft_core::Id;
 
 use crate::archive::Package;
 use crate::assets::AssetSink;
+use crate::chart::{self, Chart};
+use crate::color::Palette;
 use crate::geom::{EMU_PER_PX, STAGE_WIDTH};
 use crate::notes::Notes;
 use crate::xml;
@@ -43,6 +45,13 @@ impl<'p> Deck<'p> {
     /// The first or last slide's id.
     pub fn edge_slide(&self, first: bool) -> Option<Id> {
         if first { self.slide_order.first() } else { self.slide_order.last() }.cloned()
+    }
+
+    /// A chart part's data, when it is a kind that can be drawn.
+    pub fn chart(&self, path: &str, pal: &Palette) -> Option<Chart> {
+        let text = xml::decode(self.pkg.get(path)?);
+        let doc = xml::parse(&text).ok()?;
+        chart::read(doc.root_element(), pal)
     }
 
     /// The title text of a chart part, if it has one.

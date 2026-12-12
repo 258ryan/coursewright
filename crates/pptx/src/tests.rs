@@ -566,6 +566,30 @@ fn smartart_is_drawn_from_its_saved_drawing() {
 }
 
 #[test]
+fn common_charts_are_redrawn_from_their_cached_values() {
+    let pts = |v: &[&str]| v.iter().enumerate().map(|(i, v)| format!("<c:pt idx=\"{i}\"><c:v>{v}</c:v></c:pt>")).collect::<String>();
+    let frame = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"3657600\" cy=\"2743200\"/></p:xfrm>\
+        <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"c\" r:id=\"rIdC\"/></a:graphicData></a:graphic></p:graphicFrame>";
+    for (element, marks) in [("barChart", "<rect"), ("lineChart", "<polyline"), ("areaChart", "<polygon"), ("pieChart", "<path")] {
+        let xml = format!(
+            "<c:chartSpace xmlns:c=\"c\" xmlns:a=\"a\"><c:chart><c:plotArea><c:{element}><c:ser><c:tx><c:strRef><c:strCache>{}</c:strCache></c:strRef></c:tx>\
+             <c:cat><c:strRef><c:strCache>{}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{}</c:numCache></c:numRef></c:val></c:ser></c:{element}></c:plotArea><c:legend/></c:chart></c:chartSpace>",
+            pts(&["Sales &lt;net&gt;"]),
+            pts(&["North", "South"]),
+            pts(&["3", "7"]),
+        );
+        let spec = DeckSpec::new(vec![SlideSpec::shapes(frame).rel("rIdC", "chart", "../charts/chart1.xml")]).file("ppt/charts/chart1.xml", xml.as_bytes());
+        let got = run(&spec);
+        let BlockKind::Svg { markup: Some(svg), .. } = &blocks(&got.course, 0)[0].kind else { panic!("{element}") };
+        let doc = roxmltree::Document::parse(svg).unwrap_or_else(|e| panic!("{element}: {e}"));
+        assert!(svg.contains(marks) && svg.contains("North"), "{element}: {svg}");
+        // Names from the deck stay text, never markup.
+        assert!(doc.descendants().all(|n| n.tag_name().name() != "net"));
+        assert!(notes_have(&got, "redrawn from its data"));
+    }
+}
+
+#[test]
 fn links_become_click_triggers() {
     let link = |id: u32, name: &str, hl: &str| {
         format!(
