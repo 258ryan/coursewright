@@ -640,7 +640,13 @@ fn color_of(css: &str) -> Option<Color> {
 
 pub(crate) fn text_style(look: &Look, node: Node) -> TextStyle {
     let mut s = TextStyle::default();
-    if let Some(f) = &look.family {
+    // Unformatted text says nothing of its font; the box still records the
+    // one it was sized with ("Lato (Body)").
+    let recorded = || {
+        let resize = child(node, "resize")?;
+        text::family(resize.attribute("fontNm")?.split(" (").next()?.trim())
+    };
+    if let Some(f) = look.family.clone().or_else(recorded).as_ref() {
         s.font_family = f.clone();
     }
     if let Some(px) = look.size_px {
@@ -680,6 +686,16 @@ pub(crate) fn text_style(look: &Look, node: Node) -> TextStyle {
         s.overflow = Some(TextOverflow::ExpandY);
     }
     s
+}
+
+/// A box only tall enough for one line, holding words that about fill it at
+/// most. Storyline showed them on one line; a slightly wider font (or a
+/// missing one) must not push the last word out of sight.
+fn one_line(plain: &str, style: &TextStyle, geo: &Geo) -> bool {
+    let inset = style.inset.unwrap_or_default();
+    let line = style.font_size * style.line_height;
+    let room = geo.w - inset.left - inset.right;
+    !plain.trim().contains('\n') && geo.h - inset.top - inset.bottom < line * 1.8 && (plain.trim().chars().count() as f64) * style.font_size * 0.45 <= room * 1.3
 }
 
 /// A text box's margins (`textMargin`); -1 is Storyline's default, about
@@ -724,8 +740,10 @@ fn text_or_shape(sh: &mut Shared, node: Node, geo: &Geo, links: &LinkMap, ph: Op
     // another can keep the other's words for itself ("Introduction" on the
     // Lesson 1 tile, or on a panel whose Normal state has none) while its
     // Normal state has its own.
+    // A state can also draw its words as a text box beside its shape: that is
+    // how a Storyline button can carry its label.
     let text = match normal_face(node) {
-        Some(f) => text_of(f, Some(links)),
+        Some(f) => text_of(f, Some(links)).or_else(|| f.next_siblings().filter(|n| n.tag_name().name() == "textBox").find_map(|n| text_of(n, Some(links)))),
         None => text_of(node, Some(links)),
     };
     let mut block = match text {
@@ -755,6 +773,9 @@ fn text_or_shape(sh: &mut Shared, node: Node, geo: &Geo, links: &LinkMap, ph: Op
                 if let Some(size) = fitted_size(&t.plain, style.font_size, style.line_height, w, h) {
                     style.font_size = size;
                 }
+            }
+            if tag == "textBox" && one_line(&t.plain, &style, geo) {
+                style.overflow = Some(TextOverflow::Expand);
             }
             let kind = BlockKind::Text { content: sh.localized(t.html.clone()), style };
             new_block(geo, kind)

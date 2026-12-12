@@ -175,7 +175,10 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
         sh.notes.count("narration that starts partway into a slide plays from the start of the slide");
     }
     base.notes = child(root, "note").and_then(|n| n.text()).and_then(text::plain_of).map(|t| t.chars().take(scormcraft_core::limits::MAX_TEXT).collect());
-    base.background = attr(root, "layoutG").and_then(|g| sh.backgrounds.get(g)).and_then(|c| Color::try_from(c.as_str()).ok()).map(|color| Background { color: Some(color), ..Background::default() });
+    // The slide's own background, or else the colour its layout paints.
+    base.background = own_background(sh, root).or_else(|| {
+        attr(root, "layoutG").and_then(|g| sh.backgrounds.get(g)).and_then(|c| Color::try_from(c.as_str()).ok()).map(|color| Background { color: Some(color), ..Background::default() })
+    });
     base.transition = child(root, "trans").and_then(transition);
     base.advance_behavior = if root.attribute("advMode") == Some("auto") { AdvanceBehavior::Auto } else { AdvanceBehavior::User };
     base.revisit_behavior = match root.attribute("resetMode") {
@@ -310,6 +313,23 @@ fn base(id: Id, name: String) -> SlideBase {
         scroll_height: None,
         grid_config: None,
     }
+}
+
+/// What the slide itself paints behind its objects: a picture, a colour, or a
+/// gradient's first colour. `None` when it leaves that to its layout.
+fn own_background(sh: &mut Shared, root: Node) -> Option<Background> {
+    let bg = child(root, "bg")?;
+    if let Some(picture) = child(bg, "picFill").and_then(|f| guid(f, "assetG")) {
+        if let Some((src, _)) = sh.asset(picture) {
+            return Some(Background { image: Some(src), ..Background::default() });
+        }
+    }
+    let colour = match child(bg, "solidFill") {
+        Some(fill) => child(fill, "clr"),
+        None => child(bg, "gradFill").and_then(|g| g.descendants().find(|d| d.tag_name().name() == "clr")),
+    };
+    let color = colour.and_then(|c| shapes::color_in_with(c, true)).and_then(|c| Color::try_from(c.as_str()).ok())?;
+    Some(Background { color: Some(color), ..Background::default() })
 }
 
 /// The background colour a layout (or master) paints, if it is a plain fill,

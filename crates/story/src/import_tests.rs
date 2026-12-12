@@ -419,6 +419,40 @@ fn the_edited_copy_is_the_one_the_crop_fits_not_the_largest() {
 }
 
 #[test]
+fn a_slides_own_background_comes_before_its_layouts() {
+    let got = with_files(|f| replace(f, "story/slides/slide2.xml", "<shapeLst>", r#"<bg><solidFill><clr><srgbClr val="71A5C5"/></clr></solidFill></bg><shapeLst>"#)).unwrap();
+    let colour = slide(&got.course, "Second").base.background.as_ref().and_then(|b| b.color.as_ref()).map(|c| c.as_str().to_owned());
+    assert_eq!(colour.as_deref(), Some("#71a5c5"));
+}
+
+#[test]
+fn a_buttons_words_can_sit_beside_its_shape_and_plain_text_keeps_its_font() {
+    let got = with_files(|f| {
+        replace(f, "story/slides/slide2.xml", "</shapeLst>", r#"<rect g="b9" name="Next"><loc l="0" t="0" r="100" b="40"/><stateLst><state name="Normal"><shapeLst><rect><loc l="0" t="0" r="100" b="40"/></rect><textBox><plain>Next Question</plain></textBox></shapeLst></state></stateLst></rect><textBox g="t9" name="Plain"><loc l="0" t="60" r="200" b="90"/><resize fontNm="Lato (Body)" fontSz="12"/><plain>Answer one</plain></textBox></shapeLst>"#);
+    })
+    .unwrap();
+    let second = slide(&got.course, "Second");
+    let BlockKind::Text { content, .. } = &block(second, "Next").kind else { panic!("the label was lost") };
+    assert!(serde_json::to_string(content).unwrap().contains("Next Question"));
+    let BlockKind::Text { style, .. } = &block(second, "Plain").kind else { panic!("not text") };
+    assert_eq!(style.font_family, "Lato");
+}
+
+#[test]
+fn a_one_line_text_box_stays_on_one_line() {
+    let got = with_files(|f| {
+        replace(f, "story/slides/slide2.xml", "</shapeLst>", r#"<textBox g="t8" name="Short"><loc l="0" t="0" r="115" b="29"/><plain>Checklist item 1</plain></textBox><textBox g="t7" name="Tall"><loc l="0" t="60" r="115" b="200"/><plain>Checklist item 1</plain></textBox></shapeLst>"#);
+    })
+    .unwrap();
+    let overflow = |name: &str| match &block(slide(&got.course, "Second"), name).kind {
+        BlockKind::Text { style, .. } => style.overflow,
+        _ => panic!("not text"),
+    };
+    assert_eq!(overflow("Short"), Some(scormcraft_core::schema::TextOverflow::Expand));
+    assert_eq!(overflow("Tall"), None);
+}
+
+#[test]
 fn a_slide_that_cannot_be_read_is_skipped() {
     let got = with_files(|f| f.iter_mut().find(|(p, _)| p == "story/slides/slide2.xml").unwrap().1 = b"<sld>".to_vec()).unwrap();
     assert!(got.course.slides().all(|s| s.base.name != "Second"));
