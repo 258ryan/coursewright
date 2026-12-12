@@ -43,6 +43,7 @@ use scormcraft_core::schema::{
 use scormcraft_core::{Id, LocaleKey, MediaSrc};
 use serde::{Deserialize, Serialize};
 
+use scormcraft_core::schema::FreeformInteraction;
 use crate::grade::{grade_freeform, grade_question, Answer, Grade, GradeError};
 use crate::interact::{builtin_action, clicked_state, shown_state, Pointer};
 use crate::route::{next_position, route, Outline};
@@ -532,7 +533,49 @@ impl Player {
             })
     }
 
+    /// A click on a choice of the slide's pick-one or pick-many question
+    /// (on the object itself or on something in it) selects it; picking one
+    /// unpicks the others. `false` when the click was not on a choice.
+    fn pick(&mut self, block_id: &Id, fx: &mut Vec<Effect>, queue: &mut Queue) -> bool {
+        let slide = self.current_slide();
+        let (choices, one) = match &slide.base.freeform_interaction {
+            Some(FreeformInteraction::PickOne { choices }) => (choices, true),
+            Some(FreeformInteraction::PickMany { choices }) => (choices, false),
+            _ => return false,
+        };
+        let ids: Vec<Id> = choices.iter().map(|c| c.block_id.clone()).collect();
+        let answered = self.state.answers.contains_key(slide.id());
+        let around = self.groups_around(block_id);
+        let Some(chosen) = std::iter::once(block_id).chain(&around).find(|id| ids.contains(id)).cloned() else { return false };
+        // The answer is in: the picks stay as they were graded.
+        if answered {
+            return true;
+        }
+        let picked = |e: &Self, id: &Id| e.state.block_states.get(id).is_some_and(|s| s == "selected");
+        let mut changes = Vec::new();
+        if one {
+            changes.extend(ids.iter().filter(|id| **id != chosen && picked(self, id)).map(|id| (id.clone(), false)));
+            changes.push((chosen.clone(), true));
+        } else {
+            changes.push((chosen.clone(), !picked(self, &chosen)));
+        }
+        for (id, on) in changes {
+            let Some(b) = self.find_block(&id) else { continue };
+            let state = if on { "selected".to_owned() } else { b.base.initial_state.clone() };
+            let visited = on && b.base.states.iter().any(|s| s.name == "visited");
+            self.state.block_states.insert(id.clone(), state.clone());
+            fx.push(Effect::BlockState { block_id: id.clone(), state: state.clone() });
+            queue.push_back((TriggerEvent::StateChange { target_id: id.clone(), state: Some(state) }, 0));
+            // It shows as selected, but has been visited too.
+            if visited {
+                queue.push_back((TriggerEvent::StateChange { target_id: id, state: Some("visited".to_owned()) }, 0));
+            }
+        }
+        true
+    }
+
     fn click(&mut self, block_id: Id, fx: &mut Vec<Effect>, queue: &mut Queue) {
+        let was_pick = self.pick(&block_id, fx, queue);
         let (action, clicked) = match self.find_block(&block_id) {
             Some(b) if self.block_state(b) != "disabled" => {
                 let base = self.state.block_states.get(b.id()).map(String::as_str).unwrap_or(&b.base.initial_state);
@@ -540,7 +583,7 @@ impl Player {
             }
             _ => (None, None),
         };
-        if let Some(state) = clicked {
+        if let Some(state) = clicked.filter(|_| !was_pick) {
             self.state.block_states.insert(block_id.clone(), state);
             if let Some(b) = self.find_block(&block_id) {
                 let shown = self.block_state(b).to_owned();
@@ -1299,6 +1342,8 @@ impl Player {
             TriggerAction::SubmitResults => {
                 if !self.slide_questions().is_empty() {
                     fx.push(Effect::SubmitAnswers);
+                } else {
+                    self.submit_picks(fx, queue);
                 }
                 self.update_slide_completion();
                 self.update_status(fx);
@@ -1452,6 +1497,25 @@ impl Player {
         let q = self.course.slides().flat_map(|s| self.questions_on(s)).find(|q| &q.base.id == question_id)?;
         let target = &q.base.remediation.as_ref()?.slide_id;
         (!record.grade.correct && self.outline.position(target).is_some()).then_some(target)
+    }
+
+    /// Grade the slide's pick-one or pick-many question from the objects
+    /// now selected. Once per attempt at the course: a trigger on the result
+    /// that submits again changes nothing.
+    fn submit_picks(&mut self, fx: &mut Vec<Effect>, queue: &mut Queue) {
+        let slide = self.current_slide();
+        let choices = match &slide.base.freeform_interaction {
+            Some(FreeformInteraction::PickOne { choices } | FreeformInteraction::PickMany { choices }) => choices,
+            _ => return,
+        };
+        if self.state.answers.contains_key(slide.id()) {
+            return;
+        }
+        let picked: Vec<Id> = choices.iter().map(|c| c.block_id.clone()).filter(|id| self.state.block_states.get(id).is_some_and(|s| s == "selected")).collect();
+        if !picked.is_empty() {
+            let id = slide.id().clone();
+            self.submit(id, Answer::Choices(picked), fx, queue);
+        }
     }
 
     fn submit(&mut self, id: Id, answer: Answer, fx: &mut Vec<Effect>, queue: &mut Queue) {

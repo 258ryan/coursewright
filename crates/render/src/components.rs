@@ -285,7 +285,7 @@ pub fn Stage(slide_id: Id, #[props(default)] children: Element) -> Element {
                 }
             }
             for layer in layers {
-                LayerView { key: "{layer.id}", layer: layer.clone() }
+                LayerView { key: "{layer.id}", layer: layer.clone(), above: top }
             }
         }
     }
@@ -387,7 +387,12 @@ fn background_layer_css(layer: &BackgroundLayer, assets: &BaseUrl) -> Option<Str
 }
 
 #[component]
-fn LayerView(layer: SlideLayer) -> Element {
+fn LayerView(
+    layer: SlideLayer,
+    /// A stacking position over every object of the slide: without one, a
+    /// layer's objects mix with the slide's by their own order.
+    above: u32,
+) -> Element {
     let env = use_context::<Env>();
     let size = env.course().stage_size;
     let t = env.view.read().layer_ms.get(&layer.id).copied().unwrap_or(0.0);
@@ -407,7 +412,7 @@ fn LayerView(layer: SlideLayer) -> Element {
     let (outer, inner) = layer_boxes(&layer, size.width as f64, size.height as f64, (left, top, w, h), try_consume_context::<Reflow>());
     rsx! {
         if layer.is_dialog {
-            div { class: "scormcraft-layer-scrim", style: "position:absolute;inset:0;background:rgba(15,20,30,0.5);" }
+            div { class: "scormcraft-layer-scrim", style: "position:absolute;inset:0;background:rgba(15,20,30,0.5);z-index:{above};" }
         }
         div {
             class: "scormcraft-layer",
@@ -416,7 +421,7 @@ fn LayerView(layer: SlideLayer) -> Element {
             "aria-modal": if layer.is_dialog { Some("true") } else { None },
             "aria-label": "{layer.name}",
             tabindex: "-1",
-            style: "{outer}outline:none;{dialog_look}",
+            style: "{outer}outline:none;z-index:{above};{dialog_look}",
             div {
                 style: "{inner}",
                 for block in layer.blocks.iter() {

@@ -294,8 +294,16 @@ impl Ctl {
                 self.toast.set(Some(Toast { text, style }));
             }
             Effect::Graded { id, grade, attempts, attempts_left } => {
+                // A slide that shows its own right and wrong layers needs no
+                // second message from the player.
+                let own = {
+                    let engine = self.engine.peek();
+                    let slide = engine.current_slide();
+                    slide.base.freeform_interaction.is_some()
+                        && slide.base.triggers.iter().any(|t| matches!(t.event, scormcraft_core::schema::TriggerEvent::QuizPass { .. } | scormcraft_core::schema::TriggerEvent::QuizFail { .. }))
+                };
                 self.last_grade.set(Some(Graded { id, grade, attempts, left: attempts_left }));
-                self.feedback_open.set(true);
+                self.feedback_open.set(!own);
             }
             Effect::AnswerRejected { incomplete, .. } => self.info(rejected_text(incomplete)),
             Effect::Refused { reason } => {

@@ -2,7 +2,7 @@
 
 use scormcraft_core::schema::{
     AdvanceBehavior, Background, Easing, LayerRevisit, LayoutMode, Slide, SlideBase, SlideKind, SlideLayer, SlideNavigation, SlideRevisit,
-    SlideTransition, Timeline, TimelineEntry, TransitionType, MAX_TIMELINE_SEC,
+    SlideTransition, Timeline, TimelineEntry, TransitionType, MAX_TIMELINE_SEC, BlockChoice, FreeformInteraction, Trigger, TriggerAction, TriggerEvent,
 };
 use scormcraft_core::{Color, Id};
 use roxmltree::Node;
@@ -62,8 +62,19 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     let name: String = name.unwrap_or_else(|| format!("Slide {number}")).chars().take(scormcraft_core::limits::MAX_NAME).collect();
     let len = child(root, "tmProps").and_then(|t| num(t, "min")).unwrap_or(0.0).max(0.0);
     let shapes: Vec<Node> = child(root, "shapeLst").map(|l| l.children().filter(|c| c.is_element()).collect()).unwrap_or_default();
-    let layer_nodes: Vec<Node> = child(root, "sldLayerLst").map(|l| children(l, "sldLayer").collect()).unwrap_or_default();
+    let mut layer_nodes: Vec<Node> = child(root, "sldLayerLst").map(|l| children(l, "sldLayer").collect()).unwrap_or_default();
     let feedback: Vec<Node> = child(root, "sldLayerLst").map(|l| children(l, "feedBackLayer").collect()).unwrap_or_default();
+    // A pick-one keeps Storyline's own right and wrong screens, buttons and
+    // all: they are how the course goes on. (A question slide shows its
+    // feedback in the player instead.)
+    let shown: Vec<&str> = child(root, "shapeLst")
+        .into_iter()
+        .flat_map(|l| children(l, "freePickOneIntr"))
+        .filter_map(|n| child(n, "intrProps"))
+        .flat_map(|p| [guid(p, "corFbG"), guid(p, "incFbG")])
+        .flatten()
+        .collect();
+    layer_nodes.extend(feedback.iter().copied().filter(|l| attr(*l, "g").is_some_and(|g| shown.contains(&g))));
 
     let (previous_slide, next_slide) = attr(root, "g").and_then(|g| sh.neighbours.get(g)).cloned().unwrap_or_default();
     let mut sc = Scope { triggered: path::triggered(root), previous_slide, next_slide, ..Scope::default() };
@@ -97,7 +108,7 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
             max_retries: 3,
         };
     }
-    for n in shapes.iter().filter(|n| other_interaction(n.tag_name().name())) {
+    for n in shapes.iter().filter(|n| other_interaction(n.tag_name().name()) && n.tag_name().name() != "freePickOneIntr") {
         sh.notes.count(format!("{} interactions are not supported; the slide kept its other objects", n.tag_name().name()));
     }
 
@@ -159,6 +170,24 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
     for p in &pending {
         triggers.extend(trigger::convert(sh, &sc, p));
     }
+    let mut picks = None;
+    for n in shapes.iter().filter(|n| n.tag_name().name() == "freePickOneIntr") {
+        match pick_one(&sc, *n) {
+            Some((interaction, feedback)) if picks.is_none() => {
+                // Storyline's Submit button is the player's; here the pick
+                // itself submits, unless the slide's own triggers already do.
+                let submits = |t: &Trigger| t.actions.contains(&TriggerAction::SubmitResults) && matches!(t.event, TriggerEvent::StateChange { .. });
+                if let FreeformInteraction::PickOne { choices } = &interaction {
+                    if !triggers.iter().any(submits) {
+                        triggers.extend(choices.iter().map(|c| on(TriggerEvent::StateChange { target_id: c.block_id.clone(), state: Some("selected".into()) }, TriggerAction::SubmitResults)));
+                    }
+                }
+                picks = Some(interaction);
+                triggers.extend(feedback);
+            }
+            _ => sh.notes.count("pick-one interactions without two objects to choose from are not supported; the slide kept its other objects"),
+        }
+    }
     if triggers.len() > MAX_TRIGGERS {
         sh.notes.count("triggers beyond 200 on a slide were skipped");
         triggers.truncate(MAX_TRIGGERS);
@@ -166,6 +195,7 @@ pub fn convert<'d>(sh: &mut Shared, root: Node<'d, 'd>, layout: Option<&Layout<'
 
     let mut base = base(id, name);
     base.blocks = blocks;
+    base.freeform_interaction = picks;
     base.layers = layers;
     base.triggers = triggers;
     base.duration = (len > 0.0 && len <= MAX_SLIDE_MS).then_some(len);
@@ -208,7 +238,14 @@ fn layer<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, id: Id, nu
     let mut blocks = match layout {
         Some(l) => {
             let show = node.attribute("showMasterSp") != Some("false");
-            let (key, b) = ((std::ptr::from_ref(l.node.document()) as usize, show), behind(l, show));
+            // A feedback screen's panel is on its master, whatever the flags
+            // say: without it the message floats over the slide.
+            let panel = node.tag_name().name() == "feedBackLayer";
+            let b = match l.master.filter(|_| panel) {
+                Some(master) => layout_objects(master).into_iter().chain(layout_objects(l.node)).collect(),
+                None => behind(l, show),
+            };
+            let key = (std::ptr::from_ref(l.node.document()) as usize, show || panel);
             if sh.spend_layout(key, b.len()) {
                 let made = shapes::convert_list(sh, sc, &b, &frame, &mut entries);
                 sh.charge_layout(key, made)
@@ -313,6 +350,34 @@ fn base(id: Id, name: String) -> SlideBase {
         scroll_height: None,
         grid_config: None,
     }
+}
+
+/// A "pick one" built from the slide's own objects: which object is each
+/// choice and which is right, with the triggers that open Storyline's
+/// feedback layers for a right and a wrong answer.
+fn pick_one(sc: &Scope, node: Node) -> Option<(FreeformInteraction, Vec<Trigger>)> {
+    let choices: Vec<BlockChoice> = children(child(node, "choices")?, "intrFreeChoice")
+        .filter_map(|c| {
+            let block_id = sc.shapes.get(guid(c, "shpG")?)?.id.clone();
+            let correct = child(c, "scoringData").and_then(|s| flag(s, "correct")) == Some(true);
+            Some(BlockChoice { block_id, correct })
+        })
+        .collect();
+    if choices.len() < 2 {
+        return None;
+    }
+    let mut feedback = Vec::new();
+    if let Some(p) = child(node, "intrProps") {
+        for (layer, show, event) in [("corFbG", "showCorFb", TriggerEvent::QuizPass { question_id: None }), ("incFbG", "showIncFb", TriggerEvent::QuizFail { question_id: None })] {
+            let Some(layer_id) = guid(p, layer).and_then(|g| sc.layers.get(g)).filter(|_| flag(p, show) != Some(false)) else { continue };
+            feedback.push(on(event, TriggerAction::ShowLayer { layer_id: layer_id.clone() }));
+        }
+    }
+    Some((FreeformInteraction::PickOne { choices }, feedback))
+}
+
+fn on(event: TriggerEvent, action: TriggerAction) -> Trigger {
+    Trigger { id: Id::with_prefix("trigger"), name: None, event, conditions: Vec::new(), state_conditions: Vec::new(), actions: vec![action], once: false, enabled: true }
 }
 
 /// What the slide itself paints behind its objects: a picture, a colour, or a

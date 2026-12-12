@@ -453,6 +453,19 @@ fn a_one_line_text_box_stays_on_one_line() {
 }
 
 #[test]
+fn a_pick_one_interaction_becomes_the_slides_question() {
+    let got = with_files(|f| {
+        replace(f, "story/slides/slide2.xml", "</shapeLst>", r#"<oval g="ch-a" name="A"><loc l="0" t="0" r="30" b="30"/><bG><solidFill><clr><srgbClr val="FF0000"/></clr></solidFill></bG></oval><oval g="ch-b" name="B"><loc l="0" t="40" r="30" b="70"/><bG><solidFill><clr><srgbClr val="FF0000"/></clr></solidFill></bG></oval><freePickOneIntr g="pk"><choices><intrFreeChoice shpG="ch-a"><scoringData correct="true"/></intrFreeChoice><intrFreeChoice shpG="ch-b"><scoringData correct="false"/></intrFreeChoice></choices></freePickOneIntr></shapeLst>"#);
+    })
+    .unwrap();
+    let second = slide(&got.course, "Second");
+    let Some(scormcraft_core::schema::FreeformInteraction::PickOne { choices }) = &second.base.freeform_interaction else { panic!("no question") };
+    assert_eq!(choices.iter().map(|c| c.correct).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(choices[0].block_id, block(second, "A").base.id);
+    assert!(!has_note(&got, "freePickOneIntr"));
+}
+
+#[test]
 fn a_slide_that_cannot_be_read_is_skipped() {
     let got = with_files(|f| f.iter_mut().find(|(p, _)| p == "story/slides/slide2.xml").unwrap().1 = b"<sld>".to_vec()).unwrap();
     assert!(got.course.slides().all(|s| s.base.name != "Second"));

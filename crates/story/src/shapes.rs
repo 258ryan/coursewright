@@ -85,7 +85,7 @@ fn convert_nodes<'d>(sh: &mut Shared, sc: &mut Scope<'d>, nodes: &[Node<'d, 'd>]
 fn convert_one<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, kids: &Kids<'d>, frame: &Frame, tl: &mut Vec<TimelineEntry>) -> Vec<Block> {
     let tag = node.tag_name().name();
     let g = node.attribute("g").unwrap_or_default().to_owned();
-    if sc.exclude.contains(&g) || matches!(tag, "radio" | "multiChoiceIntr" | "rsltsIntr") {
+    if sc.exclude.contains(&g) || matches!(tag, "radio" | "multiChoiceIntr" | "rsltsIntr" | "freePickOneIntr") {
         return Vec::new();
     }
     if crate::path::is_path(tag) {
@@ -108,7 +108,7 @@ fn convert_one<'d>(sh: &mut Shared, sc: &mut Scope<'d>, node: Node<'d, 'd>, kids
     } else {
         match tag {
             "line" => text_or_shape(sh, node, &line_geometry(node, &geo), &links, None),
-            t if matches!(t, "textBox" | "rect" | "roundRect" | "oval" | "ellipse" | "triangle" | "rightTriangle") || crate::preset::is_preset(t) => {
+            t if matches!(t, "textBox" | "feedbackTextBox" | "feedBackBtn" | "rect" | "roundRect" | "oval" | "ellipse" | "triangle" | "rightTriangle") || crate::preset::is_preset(t) => {
                 let ph = child(node, "ph").and_then(|p| p.attribute("g")).and_then(|g| sc.placeholders.get(g)).copied();
                 text_or_shape(sh, node, &geo, &links, ph)
             }
@@ -1125,7 +1125,7 @@ fn image(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
     // Say what the crop needs before the file is looked for.
     if let (Some(g), Some(rect)) = (guid(node, "assetG"), child(node, "crop").and_then(|c| child(c, "rect"))) {
         if let (Some(r), Some(b)) = (num(rect, "r"), num(rect, "b")) {
-            sh.expect_pixels(&g, r, b);
+            sh.expect_pixels(g, r, b);
         }
     }
     let Some(asset) = guid(node, "assetG").and_then(|g| sh.asset(g)) else {

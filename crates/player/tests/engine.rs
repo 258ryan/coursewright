@@ -1544,3 +1544,31 @@ fn clicking_a_plain_object_starts_a_waiting_step_but_a_trigger_object_does_not()
     assert!(!p.handle(Input::Click { block_id: iid(20) }).contains(&Effect::TimelineResumed), "the trigger's click is its own");
     assert!(p.handle(Input::Click { block_id: iid(21) }).contains(&Effect::TimelineResumed));
 }
+
+#[test]
+fn clicking_a_choice_picks_it_alone_and_a_submit_trigger_grades_it() {
+    let option = |n: u32| {
+        let mut b = button(n);
+        b.as_object_mut().unwrap().insert("states".into(), json!([{ "name": "selected" }]));
+        b
+    };
+    let submit = |n: u32, of: u32| json!({ "id": id(n), "event": { "type": "stateChange", "targetId": id(of), "state": "selected" }, "actions": [{ "type": "submitResults" }] });
+    let quiz = slide(
+        10,
+        json!({
+            "blocks": [option(20), option(21)],
+            "freeformInteraction": { "type": "pick-one", "choices": [{ "blockId": id(20), "correct": true }, { "blockId": id(21) }] },
+            "triggers": [submit(30, 20), submit(31, 21)]
+        }),
+    );
+    let c = course(vec![quiz], json!({}));
+    let mut p = Player::new(c, 1);
+    p.handle(Input::Start);
+    let fx = p.handle(Input::Click { block_id: iid(21) });
+    assert!(fx.iter().any(|e| matches!(e, Effect::Graded { grade, .. } if !grade.correct)), "{fx:?}");
+    assert_eq!(p.state().block_states.get(&iid(21)).map(String::as_str), Some("selected"));
+    // The answer is in: another click changes neither the pick nor the grade.
+    let fx = p.handle(Input::Click { block_id: iid(20) });
+    assert!(!fx.iter().any(|e| matches!(e, Effect::Graded { .. })));
+    assert_ne!(p.state().block_states.get(&iid(20)).map(String::as_str), Some("selected"));
+}
