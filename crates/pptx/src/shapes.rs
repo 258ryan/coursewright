@@ -262,7 +262,7 @@ impl<'w, 'p> Walker<'w, 'p> {
             }
             return;
         };
-        let ctx = ShapeCtx { sp, chain, ph_kind, cnv, xf };
+        let mut ctx = ShapeCtx { sp, chain, ph_kind, cnv, xf };
 
         let prst = ctx.chain.iter().rev().find_map(|n| sp_pr(*n).and_then(|s| xml::child(s, "prstGeom")).and_then(|g| xml::attr(g, "prst"))).map(str::to_owned);
         let custom = prst.is_none() && sp_pr(sp).is_some_and(|s| xml::child(s, "custGeom").is_some());
@@ -291,6 +291,10 @@ impl<'w, 'p> Walker<'w, 'p> {
             out.push(block);
         }
         if has_text {
+            // SmartArt drawings place a shape's text in a frame of its own.
+            if let Some(t) = xml::child(sp, "txXfrm").and_then(Xfrm::read) {
+                ctx.xf = t;
+            }
             self.text_for(&ctx, space, part, out);
         }
     }
@@ -686,10 +690,51 @@ impl<'w, 'p> Walker<'w, 'p> {
             let block = self.finish(Block::new(pos, size, kind), cnv, 0.0, part);
             out.push(block);
         } else if uri.contains("diagram") {
-            self.note("a SmartArt graphic was not imported.");
+            if !self.diagram(data, &xf, cnv, part, space, depth, out) {
+                self.note("a SmartArt graphic has no saved drawing and was not imported.");
+            }
         } else {
             self.note("an embedded object was not imported.");
         }
+    }
+
+    /// SmartArt, from the drawing PowerPoint saves beside its data: ordinary
+    /// shapes, in the frame's own coordinates. False when there is none.
+    #[allow(clippy::too_many_arguments)]
+    fn diagram(&mut self, data: Node, xf: &Xfrm, cnv: Option<Node>, part: &Part, space: &Space, depth: usize, out: &mut Vec<Block>) -> bool {
+        let pkg = self.deck.pkg;
+        let read = |path: &str| pkg.get(path).map(xml::decode);
+        let Some(model) = xml::find(data, "relIds").and_then(|r| xml::rattr(r, "dm")).and_then(|id| part.rels.path(id)).and_then(|p| read(&p)) else { return false };
+        let Ok(model) = xml::parse(&model) else { return false };
+        let Some(path) = xml::find(model.root_element(), "dataModelExt").and_then(|e| xml::attr(e, "relId")).and_then(|id| part.rels.path(id)) else { return false };
+        let Some(drawing) = read(&path) else { return false };
+        let Ok(drawing) = xml::parse(&drawing) else { return false };
+        let Some(tree) = xml::find(drawing.root_element(), "spTree") else { return false };
+
+        let rels = Rels::load(pkg, &path);
+        let inside = Part { rels: &rels, layout_phs: &[], master_phs: &[] };
+        let frame = Xfrm { child: Some((0.0, 0.0, xf.cx, xf.cy)), ..*xf };
+        let nested = depth < MAX_GROUP_NEST;
+        let inner = space.group(&frame, nested);
+        // Its words are part of a graphic: never the slide's title, and its
+        // shape ids mean nothing to the slide's animations.
+        let on_slide = std::mem::replace(&mut self.on_slide, false);
+        let mut children = Vec::new();
+        self.walk(tree, &inside, &inner, depth + 1, &mut children);
+        self.on_slide = on_slide;
+        if children.is_empty() {
+            return false;
+        }
+        if nested {
+            let (x, y) = space.point(xf.x, xf.y);
+            let (w, h) = space.len(xf.cx, xf.cy);
+            let (pos, size) = boxed(x, y, w, h, 0.0);
+            let block = self.finish(Block::new(pos, size, BlockKind::Group { children }), cnv, 0.0, part);
+            out.push(block);
+        } else {
+            out.append(&mut children);
+        }
+        true
     }
 
     /// A table as one paragraph per row, cells separated by a bar.

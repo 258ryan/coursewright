@@ -542,6 +542,30 @@ fn entrance_animations_become_timeline_entries_on_the_right_blocks() {
 }
 
 #[test]
+fn smartart_is_drawn_from_its_saved_drawing() {
+    let frame = format!(
+        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"2\" name=\"Diagram\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{IN}\" y=\"{IN}\"/><a:ext cx=\"{w}\" cy=\"{IN}\"/></p:xfrm>\
+         <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\"><dgm:relIds xmlns:dgm=\"d\" r:dm=\"rIdD\"/></a:graphicData></a:graphic></p:graphicFrame>",
+        w = 2 * IN
+    );
+    let data = "<dgm:dataModel xmlns:dgm=\"d\" xmlns:a=\"a\"><dgm:extLst><a:ext><dsp:dataModelExt xmlns:dsp=\"s\" relId=\"rIdW\"/></a:ext></dgm:extLst></dgm:dataModel>";
+    let drawing = format!(
+        "<dsp:drawing xmlns:dsp=\"s\" xmlns:a=\"a\"><dsp:spTree><dsp:nvGrpSpPr/><dsp:grpSpPr/><dsp:sp><dsp:nvSpPr><dsp:cNvPr id=\"0\" name=\"\"/><dsp:cNvSpPr/></dsp:nvSpPr>\
+         <dsp:spPr><a:xfrm><a:off x=\"{IN}\" y=\"0\"/><a:ext cx=\"{IN}\" cy=\"{IN}\"/></a:xfrm><a:prstGeom prst=\"rect\"/><a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill></dsp:spPr>\
+         <dsp:txBody><a:bodyPr/><a:p><a:r><a:t>Plan</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>"
+    );
+    let spec = DeckSpec::new(vec![SlideSpec::shapes(&frame).rel("rIdD", "diagramData", "../diagrams/data1.xml").rel("rIdW", "diagramDrawing", "../diagrams/drawing1.xml")])
+        .file("ppt/diagrams/data1.xml", data.as_bytes())
+        .file("ppt/diagrams/drawing1.xml", drawing.as_bytes());
+    let got = run(&spec);
+    let group = &blocks(&got.course, 0)[0];
+    let BlockKind::Group { children } = &group.kind else { panic!("{:?}", group.kind) };
+    assert_eq!(children.len(), 2, "the box and its text");
+    close(children[0].base.position.x, group.base.size.width / 2.0);
+    assert_eq!(html(&children[1]), "<p>Plan</p>");
+}
+
+#[test]
 fn links_become_click_triggers() {
     let link = |id: u32, name: &str, hl: &str| {
         format!(
