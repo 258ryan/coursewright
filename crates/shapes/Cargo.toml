@@ -1,0 +1,12 @@
+[package]
+name = "scormcraft-shapes"
+version.workspace = true
+# The copied outline code needs the newer edition.
+edition = "2024"
+authors.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[dependencies]
+kurbo = { version = "0.13", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }

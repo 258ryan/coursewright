@@ -231,7 +231,8 @@ fn arrows_turn_and_unknown_presets_are_approximated_with_a_note() {
     let up = shape(2, "Up", "upArrow", IN, IN, IN, 2 * IN, &solid("FF0000"));
     let left = shape(3, "Left", "leftArrow", 0, 0, IN, IN, &solid("FF0000"));
     let cloud = shape(4, "Cloud", "cloud", 0, 0, IN, IN, &solid("FF0000"));
-    let got = run(&one(&format!("{up}{left}{cloud}")));
+    let odd = shape(5, "Odd", "notAShape", 0, 0, IN, IN, &solid("FF0000"));
+    let got = run(&one(&format!("{up}{left}{cloud}{odd}")));
     let bl = blocks(&got.course, 0);
     // An up arrow is a right arrow turned 270 degrees in a box of swapped sides.
     assert!(matches!(bl[0].kind, BlockKind::Shape { shape: ShapeKind::Arrow, .. }));
@@ -240,8 +241,12 @@ fn arrows_turn_and_unknown_presets_are_approximated_with_a_note() {
     close(bl[0].base.size.height, 96.0);
     close(bl[0].base.position.x + bl[0].base.size.width / 2.0, 96.0 + 48.0);
     assert!(bl[1].base.flip_h);
-    assert!(matches!(bl[2].kind, BlockKind::Shape { shape: ShapeKind::Rectangle, .. }));
-    assert!(notes_have(&got, "\"cloud\" shape was drawn as a rectangle"), "{:?}", got.notes);
+    // A preset with no shape of its own is drawn as vectors, in its colour.
+    let BlockKind::Svg { markup: Some(m), .. } = &bl[2].kind else { panic!("{:?}", bl[2].kind) };
+    assert!(m.contains("<path") && m.to_ascii_lowercase().contains("#ff0000"), "{m}");
+    assert!(matches!(bl[3].kind, BlockKind::Shape { shape: ShapeKind::Rectangle, .. }));
+    assert!(notes_have(&got, "\"notAShape\" shape was drawn as a rectangle"), "{:?}", got.notes);
+    assert!(!notes_have(&got, "\"cloud\""), "{:?}", got.notes);
 }
 
 #[test]

@@ -931,7 +931,7 @@ fn outlined(geo: &Geo, o: &crate::preset::Outline, p: &Paint) -> Block {
         _ => String::new(),
     };
     let markup = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\" overflow=\"visible\"><path d=\"{d}\" fill=\"{fill}\"{stroke}/></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\" overflow=\"visible\"><path d=\"{d}\" fill=\"{fill}\" fill-rule=\"evenodd\"{stroke}/></svg>",
         w = geo.w,
         h = geo.h,
         d = o.d

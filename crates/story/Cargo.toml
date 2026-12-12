@@ -12,6 +12,7 @@ chrono = "0.4.45"
 scormcraft-core = { version = "0.2.1", path = "../core" }
 scormcraft-fonts = { version = "0.2.1", path = "../fonts" }
 scormcraft-scorm = { version = "0.2.1", path = "../scorm" }
+scormcraft-shapes = { version = "0.2.1", path = "../shapes" }
 roxmltree = "0.21.1"
 serde_json = "1.0.154"
 thiserror = "2.0.21"

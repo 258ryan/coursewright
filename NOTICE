@@ -33,3 +33,8 @@ Test fixture
 crates/theme-packs/testdata/sample/fonts/SampleSans.woff2 is not a real font.
 It is a 64-byte placeholder (the "wOF2" file signature followed by zeros)
 created for this project's tests, so it carries no third-party license.
+
+Third-party code
+----------------
+Preset shape outlines in crates/shapes are copied from craft-libs
+(MIT OR Apache-2.0): see crates/shapes/NOTICE.

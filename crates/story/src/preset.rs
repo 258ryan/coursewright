@@ -46,7 +46,7 @@ pub fn is_preset(tag: &str) -> bool {
             | "rectCallout"
             | "roundRectCallout"
             | "ovalCallout"
-    )
+    ) || !matches!(tag, "rect" | "roundRect" | "oval" | "ellipse" | "triangle" | "rightTriangle" | "line") && scormcraft_shapes::known(tag)
 }
 
 /// The outline of a `w` by `h` object, or `None` for a tag with none.
@@ -99,6 +99,7 @@ pub fn outline(node: Node, tag: &str, w: f64, h: f64) -> Option<Outline> {
         "rectCallout" => Some(callout(node, tag, w, h, 0.0, false)),
         "roundRectCallout" => Some(callout(node, tag, w, h, (ss * ROUND).min(w / 2.0).min(h / 2.0), false)),
         "ovalCallout" => Some(callout(node, tag, w, h, 0.0, true)),
+        _ if is_preset(tag) => scormcraft_shapes::outline(tag, w, h).map(plain),
         _ => None,
     }
 }

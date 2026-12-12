@@ -308,6 +308,14 @@ impl<'w, 'p> Walker<'w, 'p> {
             block.base.flip_v = ctx.xf.flip_v;
             let block = self.finish(block, cnv, ctx.xf.rot, part);
             out.push(block);
+        } else if let Some(markup) = self.preset_markup(&ctx, prst.as_deref(), size, fill.as_ref().filter(|_| flat && visible), &line, *space) {
+            let (x, y) = space.point(ctx.xf.x, ctx.xf.y);
+            let kind = BlockKind::Svg { src: String::new(), markup: Some(markup) };
+            let mut block = Block::new(Position { x, y }, Size { width: size.0.max(1.0), height: size.1.max(1.0) }, kind);
+            block.base.flip_h = ctx.xf.flip_h;
+            block.base.flip_v = ctx.xf.flip_v;
+            let block = self.finish(block, cnv, ctx.xf.rot, part);
+            out.push(block);
         } else if visible {
             let (w, h) = size;
             let plan = geom::plan(prst.as_deref().unwrap_or("rect"), self.adjust(&ctx), w, h);
@@ -338,6 +346,24 @@ impl<'w, 'p> Walker<'w, 'p> {
             }
             self.text_for(&ctx, space, part, backing, out);
         }
+    }
+
+    /// A preset the course has no shape of its own for, drawn as vectors.
+    /// `fill` is `None` when vectors cannot show it (a picture or gradient).
+    fn preset_markup(&self, ctx: &ShapeCtx, prst: Option<&str>, size: (f64, f64), fill: Option<&Paint>, line: &Line, space: Space) -> Option<String> {
+        let (name, fill) = (prst?, fill?);
+        if !geom::plan(name, self.adjust(ctx), size.0, size.1).approximated {
+            return None;
+        }
+        let guides = ctx.chain.iter().rev().find_map(|n| xml::child(*n, "spPr").and_then(|s| xml::child(s, "prstGeom")));
+        let adjust: Vec<(&str, f64)> = guides
+            .and_then(|g| xml::child(g, "avLst"))
+            .map(|l| l.children().filter_map(|gd| Some((xml::attr(gd, "name")?, xml::attr(gd, "fmla")?.strip_prefix("val ")?.trim().parse().ok()?))).collect())
+            .unwrap_or_default();
+        let css = |p: &Paint| paint::flat_color(p).map(|c| c.css());
+        let colour = line.paint.as_ref().filter(|p| **p != Paint::Nothing).and_then(css);
+        let width = (line.width.unwrap_or(9_525.0) * space.len(1.0, 0.0).0).max(1.0);
+        scormcraft_shapes::svg(name, &adjust, size.0.max(1.0), size.1.max(1.0), css(fill).as_deref(), colour.as_deref().map(|c| (c, width)))
     }
 
     /// The first adjust value of the shape's own preset geometry.
