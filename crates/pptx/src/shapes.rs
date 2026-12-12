@@ -15,6 +15,8 @@
 //! - Anything not recognised is ignored; what is dropped or approximated is
 //!   reported in the import notes.
 
+mod table;
+
 use std::collections::HashMap;
 
 use scormcraft_core::schema::{
@@ -200,7 +202,7 @@ impl<'w, 'p> Walker<'w, 'p> {
                 id_of("nvGrpSpPr")
             }
             "graphicFrame" => {
-                self.graphic_frame(el, part, space, out);
+                self.graphic_frame(el, part, space, depth, out);
                 id_of("nvGraphicFramePr")
             }
             "AlternateContent" => {
@@ -647,7 +649,7 @@ impl<'w, 'p> Walker<'w, 'p> {
 
     // -- tables, charts and other frames --------------------------------------
 
-    fn graphic_frame(&mut self, gf: Node, part: &Part, space: &Space, out: &mut Vec<Block>) {
+    fn graphic_frame(&mut self, gf: Node, part: &Part, space: &Space, depth: usize, out: &mut Vec<Block>) {
         let cnv = xml::child(gf, "nvGraphicFramePr").and_then(|n| xml::child(n, "cNvPr"));
         let Some(xf) = xml::child(gf, "xfrm").and_then(Xfrm::read) else { return };
         let Some(data) = xml::find(gf, "graphicData") else { return };
@@ -656,11 +658,14 @@ impl<'w, 'p> Walker<'w, 'p> {
         let (w, h) = space.len(xf.cx, xf.cy);
         let (pos, size) = boxed(x, y, w, h, 0.0);
         if let Some(tbl) = xml::child(data, "tbl") {
+            if self.table(tbl, &xf, cnv, part, space, depth, out) {
+                return;
+            }
             let (html, plain_len) = self.table_html(tbl);
             if plain_len == 0 {
                 return;
             }
-            self.note("a table was imported as lines of text.");
+            self.note("a large table was imported as lines of text.");
             let style = scormcraft_core::schema::TextStyle {
                 font_size: (14.0 * self.deck.px_per_pt).max(8.0),
                 color: Color::try_from(self.pal.text_color().css()).unwrap_or_else(|_| Color::hex("#000000")),

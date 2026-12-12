@@ -20,7 +20,8 @@
 //! - Preset shapes, lines and connectors as shape blocks with fill, outline
 //!   and shadow; theme colours resolved with their transforms.
 //! - Pictures as image blocks, cropped when the deck crops them; audio and
-//!   video as media blocks. Groups as groups. Tables as lines of text.
+//!   video as media blocks. Groups as groups. Tables as groups of boxes and text (very large
+//!   ones as lines of text).
 //! - Background colour, gradient or picture; speaker notes; transitions
 //!   (fade, push, wipe, cover, ...); entrance animations; links to URLs and
 //!   other slides as click triggers.

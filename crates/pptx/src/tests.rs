@@ -588,19 +588,48 @@ fn text_links_keep_https_and_jump_links_make_the_box_clickable() {
 // -- tables and charts -------------------------------------------------------------------
 
 #[test]
-fn tables_become_text_and_charts_a_note() {
+fn styled_tables_keep_cells_colours_and_merges() {
+    let cell = |attrs: &str, text: &str| format!("<a:tc {attrs}><a:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>");
+    let red = "<a:tc><a:txBody><a:p/></a:txBody><a:tcPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tcPr></a:tc>";
+    let table = format!(
+        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"2\" name=\"Table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{IN}\" y=\"{IN}\"/><a:ext cx=\"{w}\" cy=\"{w}\"/></p:xfrm>\
+         <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}</a:tableStyleId></a:tblPr>\
+         <a:tblGrid><a:gridCol w=\"{IN}\"/><a:gridCol w=\"{IN}\"/></a:tblGrid><a:tr h=\"{IN}\">{head}{merged}</a:tr><a:tr h=\"{IN}\">{a}{red}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+        w = 2 * IN,
+        head = cell("gridSpan=\"2\"", "Head"),
+        merged = cell("hMerge=\"1\"", ""),
+        a = cell("", "a"),
+    );
+    let got = run(&one(&table));
+    let group = &blocks(&got.course, 0)[0];
+    let BlockKind::Group { children } = &group.kind else { panic!("{:?}", group.kind) };
+    let boxes: Vec<_> = children.iter().filter(|b| matches!(b.kind, BlockKind::Shape { .. })).collect();
+    assert_eq!(boxes.len(), 3, "the merged-away cell is not drawn");
+    close(boxes[0].base.size.width, group.base.size.width);
+    close(boxes[1].base.position.x, 0.0);
+    close(boxes[1].base.position.y, boxes[0].base.size.height);
+    assert_ne!(boxes[0].base.fill, boxes[1].base.fill, "header and body colours");
+    assert_eq!(boxes[2].base.fill, Some(scormcraft_core::Color::hex("#ff0000")), "a cell's own fill wins");
+    assert!(boxes[0].base.border.is_some());
+    assert!(notes_have(&got, "style colours were approximated"));
+}
+
+#[test]
+fn tables_become_groups_and_charts_a_note() {
     let table = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"2\" name=\"Table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"3657600\" cy=\"914400\"/></p:xfrm>\
-        <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\"/><a:tr><a:tc><a:txBody><a:p><a:r><a:t>Name</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>Score &amp; more</a:t></a:r></a:p></a:txBody></a:tc></a:tr>\
-        <a:tr><a:tc><a:txBody><a:p><a:r><a:t>Ada</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>10</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
+        <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\"/><a:tblGrid><a:gridCol w=\"1828800\"/><a:gridCol w=\"1828800\"/></a:tblGrid><a:tr h=\"457200\"><a:tc><a:txBody><a:p><a:r><a:t>Name</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>Score &amp; more</a:t></a:r></a:p></a:txBody></a:tc></a:tr>\
+        <a:tr h=\"457200\"><a:tc><a:txBody><a:p><a:r><a:t>Ada</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>10</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
     let chart = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"914400\"/><a:ext cx=\"3657600\" cy=\"914400\"/></p:xfrm>\
         <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rIdC\"/></a:graphicData></a:graphic></p:graphicFrame>";
     let chart_xml = "<c:chartSpace xmlns:c=\"c\" xmlns:a=\"a\"><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Sales by region</a:t></a:r></a:p></c:rich></c:tx></c:title></c:chart></c:chartSpace>";
     let spec = DeckSpec::new(vec![SlideSpec::shapes(&format!("{table}{chart}")).rel("rIdC", "chart", "../charts/chart1.xml")]).file("ppt/charts/chart1.xml", chart_xml.as_bytes());
     let got = run(&spec);
     let bl = blocks(&got.course, 0);
-    assert_eq!(html(&bl[0]), "<p><strong>Name | Score &amp; more</strong></p><p>Ada | 10</p>");
+    // No table style and no cell fills: a group holding the four texts.
+    let BlockKind::Group { children } = &bl[0].kind else { panic!("{:?}", bl[0].kind) };
+    let texts: Vec<_> = children.iter().map(html).collect();
+    assert_eq!(texts, ["<p>Name</p>", "<p>Score &amp; more</p>", "<p>Ada</p>", "<p>10</p>"]);
     assert_eq!(html(&bl[1]), "<p>[Chart: Sales by region]</p>");
-    assert!(notes_have(&got, "table was imported as lines of text"));
     assert!(notes_have(&got, "chart \"Sales by region\" was not imported"));
 }
 
