@@ -1,4 +1,4 @@
-# Builds the Windows installer. Download it from the run's "Artifacts".
+# Builds the Windows installer. Download it from the "latest-build" release.
 name: Windows
 
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -48,7 +48,13 @@ jobs:
           mkdir -p out
           for f in dist/**/*.msi; do cp "$f" out/Coursewright-windows-x64.msi; done
           test -f out/Coursewright-windows-x64.msi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: coursewright-windows
-          path: out/*
+      # A pre-release, not an Actions artifact: release files do not count against
+      # the account's artifact storage quota.
+      - name: Publish the installer to the latest-build pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --target "$GITHUB_SHA" --title "Latest build" --notes "Newest build from main."
+          gh release upload latest-build out/Coursewright-windows-x64.msi --clobber
+          gh release edit latest-build --notes "Built from $GITHUB_SHA."
