@@ -35,8 +35,8 @@ pub(super) fn BlockContent(
     match &block.kind {
         BlockKind::Text { content, style } => text(&env, content, style, typed),
         BlockKind::Image { src, alt, fit, filter, crop } => image(&env, src, alt, *fit, filter.as_ref(), crop.as_ref()),
-        BlockKind::Video { src, provider, autoplay, captions, chapters } => {
-            video(env, &block, src, *provider, *autoplay, captions, chapters)
+        BlockKind::Video { src, provider, autoplay, captions, chapters, trim_start_ms, trim_end_ms } => {
+            video(env, &block, src, *provider, *autoplay, captions, chapters, (*trim_start_ms, *trim_end_ms))
         }
         BlockKind::Audio { src, autoplay, show_on_canvas, captions, .. } => {
             audio(env, &block, src, *autoplay, show_on_canvas.unwrap_or(false), captions)
@@ -139,6 +139,7 @@ const WIDE_VIDEO: f64 = 720.0;
 
 /// A provider link plays in the provider's iframe; anything else is a
 /// `<video>` with caption tracks that reports when it ends.
+#[allow(clippy::too_many_arguments)]
 fn video(
     env: Env,
     block: &Block,
@@ -146,8 +147,7 @@ fn video(
     provider: VideoProvider,
     autoplay: bool,
     captions: &Option<BTreeMap<LocaleKey, CaptionSrc>>,
-    chapters: &[VideoChapter],
-) -> Element {
+    chapters: &[VideoChapter], trim: (Option<u32>, Option<u32>)) -> Element {
     let id = block.id().clone();
     let width = block.base.size.width;
     if let Some(url) = embed_url(provider, src.as_str()) {
@@ -163,11 +163,12 @@ fn video(
         };
     }
     let base = env.assets.0.trim_end_matches('/').to_owned();
-    // Chapters or a transcript need room beside the video, and the player's own panel.
-    if !chapters.is_empty() || captions.as_ref().is_some_and(|c| !c.is_empty()) {
+    // Chapters and a transcript need the player's own panel, and trimming its
+    // handling of the media.
+    if trim != (None, None) || !chapters.is_empty() || captions.as_ref().is_some_and(|c| !c.is_empty()) {
         let tracks = captions.iter().flatten().map(|(lang, track)| (lang.to_string(), format!("{base}/{track}"))).collect();
         return rsx! {
-            VideoPlayer { block: id, src: env.url(src), autoplay: autoplay && !env.editing, tracks, chapters: chapters.to_vec(), wide: width >= WIDE_VIDEO }
+            VideoPlayer { start: f64::from(trim.0.unwrap_or(0)) / 1000.0, end: trim.1.map(|ms| f64::from(ms) / 1000.0),  block: id, src: env.url(src), autoplay: autoplay && !env.editing, tracks, chapters: chapters.to_vec(), wide: width >= WIDE_VIDEO }
         };
     }
     rsx! {

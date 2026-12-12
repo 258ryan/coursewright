@@ -2,7 +2,7 @@
 //! section for its kind.
 
 use dioxus::prelude::*;
-use scormcraft_core::schema::{
+use scormcraft_core::schema::{VideoProvider, 
     Block, BlockKind, BlockLocalizedString, ButtonAction, ButtonActionType, FontWeight, ShapeKind, TextAlign,
     TextStyle,
 };
@@ -183,7 +183,14 @@ fn KindPanel(block: Block, locale: String) -> Element {
     match &block.kind {
         BlockKind::Text { content, style } => text_section(doc, &block, &locale, content, style),
         BlockKind::Image { src, alt, .. } => image_section(doc, &block, &locale, src, alt),
-        BlockKind::Video { src, .. } | BlockKind::Audio { src, .. } => media_section(doc, &block, src),
+        BlockKind::Video { src, provider, trim_start_ms, trim_end_ms, .. } => rsx! {
+            {media_section(doc, &block, src)}
+            // A YouTube or Vimeo player can't be told where to stop.
+            if *provider == VideoProvider::SelfHosted {
+                {trim_section(doc, &block, *trim_start_ms, *trim_end_ms)}
+            }
+        },
+        BlockKind::Audio { src, .. } => media_section(doc, &block, src),
         BlockKind::Shape { shape, .. } => shape_section(doc, &block, *shape),
         BlockKind::Button { label, action, .. } => button_section(doc, &block, &locale, label, action.as_ref()),
         BlockKind::Embed { html } => embed_section(doc, &block, html),
@@ -192,6 +199,43 @@ fn KindPanel(block: Block, locale: String) -> Element {
             range_section(doc, &block, *min, *max, *step, variable_id.clone())
         }
         _ => rsx! { p { class: "studio-muted", {tr("More settings for this block type are coming.")} } },
+    }
+}
+
+/// Where a video starts and stops, typed in seconds.
+fn trim_section(doc: Doc, block: &Block, start: Option<u32>, end: Option<u32>) -> Element {
+    let secs = |ms: Option<u32>| ms.map(|m| format!("{}", f64::from(m) / 1000.0)).unwrap_or_default();
+    let set = |block: Block, first: bool| {
+        move |e: FormEvent| {
+            // An empty box means "no trim" at that end.
+            let ms = e.value().trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s > 0.0).map(|s| (s * 1000.0).round().min(f64::from(u32::MAX)) as u32);
+            let key = if first { "video.trimStartMs" } else { "video.trimEndMs" };
+            patch(doc, &block, key, |x| {
+                if let BlockKind::Video { trim_start_ms, trim_end_ms, .. } = &mut x.kind {
+                    let (mine, other) = if first { (trim_start_ms, trim_end_ms) } else { (trim_end_ms, trim_start_ms) };
+                    *mine = ms;
+                    // A stop before the start can't be saved; drop the other end.
+                    if let (Some(a), Some(b)) = (*mine, *other) {
+                        if (first && a >= b) || (!first && a <= b) {
+                            *other = None;
+                        }
+                    }
+                }
+            });
+            doc.seal();
+        }
+    };
+    rsx! {
+        section { class: "studio-section",
+            h3 { {tr("Trim")} }
+            p { class: "studio-muted", {tr("Play only part of the video. The file isn't cut, so its progress bar still shows the full length.")} }
+            label { class: "studio-field", span { {tr("Start at (seconds)")} }
+                input { r#type: "number", min: "0", step: "0.1", value: "{secs(start)}", onchange: set(block.clone(), true), onkeydown: move |e| e.stop_propagation() }
+            }
+            label { class: "studio-field", span { {tr("Stop at (seconds)")} }
+                input { r#type: "number", min: "0", step: "0.1", value: "{secs(end)}", onchange: set(block.clone(), false), onkeydown: move |e| e.stop_propagation() }
+            }
+        }
     }
 }
 

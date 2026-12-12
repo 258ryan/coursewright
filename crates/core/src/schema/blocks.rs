@@ -984,6 +984,12 @@ pub enum BlockKind {
         /// Named points in the video, for the player's chapter list.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         chapters: Vec<VideoChapter>,
+        /// Where playback starts and stops, in ms into the file. The file
+        /// itself is left whole.
+        #[serde(default, rename = "trimStartMs", skip_serializing_if = "Option::is_none")]
+        trim_start_ms: Option<u32>,
+        #[serde(default, rename = "trimEndMs", skip_serializing_if = "Option::is_none")]
+        trim_end_ms: Option<u32>,
     },
     Audio {
         src: MediaSrc,
@@ -1311,7 +1317,10 @@ impl Validate for Block {
                 v.nested("filter", filter);
                 v.nested("crop", crop);
             }
-            BlockKind::Video { chapters, .. } => {
+            BlockKind::Video { chapters, trim_start_ms, trim_end_ms, .. } => {
+                if trim_end_ms.is_some_and(|end| end <= trim_start_ms.unwrap_or(0)) {
+                    v.error("trimEndMs", "must be after the start");
+                }
                 v.each("chapters", chapters, MAX_CHAPTERS);
             }
             BlockKind::Audio { .. } => {}

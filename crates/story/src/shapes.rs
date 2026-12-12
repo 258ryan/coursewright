@@ -1162,7 +1162,7 @@ fn video(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
     if let Some((placeholder, item)) = guid(node, "assetG").and_then(|g| sh.asset(g)) {
         if item.kind == MediaKind::Video {
             let src = MediaSrc::try_from(placeholder).ok()?;
-            return Some(new_block(geo, BlockKind::Video { src, provider: VideoProvider::SelfHosted, autoplay: false, captions: None, chapters: Vec::new() }));
+            return Some(new_block(geo, BlockKind::Video { src, provider: VideoProvider::SelfHosted, autoplay: false, captions: None, chapters: Vec::new(), trim_start_ms: None, trim_end_ms: None }));
         }
     }
     let url = ["url", "embed"].into_iter().find_map(|k| child(node, k).and_then(|u| u.text()).and_then(web_address));
@@ -1177,7 +1177,7 @@ fn video(sh: &mut Shared, node: Node, geo: &Geo) -> Option<Block> {
         let src = MediaSrc::try_from(url).ok()?;
         // "Play automatically", Storyline's default for a video.
         let autoplay = node.attribute("play") == Some("auto");
-        return Some(new_block(geo, BlockKind::Video { src, provider, autoplay, captions: None, chapters: Vec::new() }));
+        return Some(new_block(geo, BlockKind::Video { src, provider, autoplay, captions: None, chapters: Vec::new(), trim_start_ms: None, trim_end_ms: None }));
     }
     sh.notes.count("videos with no file or web address were skipped");
     None

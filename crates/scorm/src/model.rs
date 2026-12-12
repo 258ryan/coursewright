@@ -104,7 +104,7 @@ pub enum MediaKind {
 pub fn media_block(kind: MediaKind, src: &str, y: f64, w: f64, h: f64) -> Option<Block> {
     let src = MediaSrc::try_from(src).ok()?;
     let kind = match kind {
-        MediaKind::Video => BlockKind::Video { src, provider: Default::default(), autoplay: false, captions: None, chapters: Vec::new() },
+        MediaKind::Video => BlockKind::Video { src, provider: Default::default(), autoplay: false, captions: None, chapters: Vec::new(), trim_start_ms: None, trim_end_ms: None },
         MediaKind::Audio => BlockKind::Audio { src, autoplay: false, voiceover: None, captions: None, show_on_canvas: Some(true) },
     };
     Some(Block::new(Position { x: ((STAGE_W - w) / 2.0).round(), y }, Size { width: w, height: h }, kind))

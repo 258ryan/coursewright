@@ -563,6 +563,23 @@
             "src": {
               "$ref": "#/$defs/MediaSrc"
             },
+            "trimEndMs": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "trimStartMs": {
+              "description": "Where playback starts and stops, in ms into the file. The file\nitself is left whole.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "type": {
               "const": "video",
               "type": "string"

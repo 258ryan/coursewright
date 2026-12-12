@@ -52,5 +52,8 @@ know), how does it compare with Storyline, and does it follow a standard.
 | Microphone recording | Narrate without another program | WAV tested; **microphone untried** | Has it | WAV audio |
 | PowerPoint narration as voiceover | Keep narration people already recorded | Tested with a made-up deck | Has it | n/a |
 | Dashed lines, arrowheads | Decks look as designed | Tested | Has them | SVG |
-| Playfair Display, Oswald | Decks keep their typefaces | Importer tested | Fonts ship with output | OFL licence |
+| Playfair Display, Oswald | Decks keep their typefaces | Your 36-slide deck compared side by side | Fonts ship with output | OFL licence |
 | Smaller slide thumbnails | Whole slide visible; they were cut off | Seen cut off before; fix not yet seen | n/a | n/a |
+| Trim a video | Cut dead air without another program | Played in a headless browser | Has it (cuts the file; this does not) | Plays a range |
+| Chevrons, diamonds and other outlines | Process slides keep their shapes | Tested | Has them | SVG |
+| Question editor first on question slides | The thing being edited was off screen | Seen in a screenshot | Opens a question form | n/a |

@@ -46,9 +46,14 @@ pub fn VideoPlayer(
     chapters: Vec<VideoChapter>,
     /// The block is wide enough for the panel beside the video.
     wide: bool,
+    /// Where the trimmed video starts and stops, in seconds.
+    start: f64,
+    end: Option<f64>,
 ) -> Element {
     let env = use_context::<Env>();
     let dom = format!("scormcraft-video-{block}");
+    // Set once the trimmed end has counted as the video finishing.
+    let mut done = use_signal(|| false);
     let mut time = use_signal(|| 0.0f64);
     let mut lines = use_signal(Vec::<Line>::new);
     let mut tab = use_signal(|| if chapters.is_empty() { Tab::Transcript } else { Tab::Chapters });
@@ -72,9 +77,35 @@ pub fn VideoPlayer(
                 style: "flex:1 1 0;min-width:0;min-height:0;width:100%;background:#000;border-radius:8px;",
                 ontimeupdate: {
                     let dom = dom.clone();
+                    let id = block.clone();
                     move |_| {
                         let dom = dom.clone();
-                        spawn(async move { time.set(dom::current_time(&dom).await) });
+                        let id = id.clone();
+                        spawn(async move {
+                            let now = dom::current_time(&dom).await;
+                            time.set(now);
+                            if end.is_some_and(|e| now >= e) && !*done.peek() {
+                                done.set(true);
+                                dom::pause(&dom);
+                                env.emit.call(BlockEvent::MediaEnded(id));
+                            } else if now + 0.25 < start {
+                                dom::seek(&dom, start);
+                            }
+                        });
+                    }
+                },
+                onplay: {
+                    let dom = dom.clone();
+                    move |_| {
+                        let dom = dom.clone();
+                        spawn(async move {
+                            // Playing again from the trimmed end starts over.
+                            let now = dom::current_time(&dom).await;
+                            if now < start || end.is_some_and(|e| now >= e) {
+                                dom::seek(&dom, start);
+                            }
+                            done.set(false);
+                        });
                     }
                 },
                 onloadedmetadata: {
@@ -82,6 +113,9 @@ pub fn VideoPlayer(
                     move |_| {
                         let dom = dom.clone();
                         spawn(async move {
+                            if start > 0.0 {
+                                dom::seek(&dom, start);
+                            }
                             // Cues arrive a moment after the tracks are switched on.
                             dom::load_cues(&dom);
                             wait(400).await;
@@ -91,7 +125,11 @@ pub fn VideoPlayer(
                 },
                 onended: {
                     let id = block.clone();
-                    move |_| env.emit.call(BlockEvent::MediaEnded(id.clone()))
+                    move |_| {
+                        if !*done.peek() {
+                            env.emit.call(BlockEvent::MediaEnded(id.clone()))
+                        }
+                    }
                 },
                 for (lang, url) in tracks.iter() {
                     track { key: "{lang}", kind: "captions", srclang: "{lang}", src: "{url}" }
@@ -421,6 +459,12 @@ mod dom_web {
             } else {
                 let _ = m.pause();
             }
+        }
+    }
+
+    pub fn pause(id: &str) {
+        if let Some(m) = media(id) {
+            let _ = m.pause();
         }
     }
 

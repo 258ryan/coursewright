@@ -23,6 +23,10 @@ pub mod media {
         run(&format!("const m = {}; if (m) {{ if (m.paused) m.play().catch(() => {{}}); else m.pause(); }}", el(id)));
     }
 
+    pub fn pause(id: &str) {
+        run(&format!("const m = {}; if (m) m.pause();", el(id)));
+    }
+
     pub fn set_rate(id: &str, rate: f64) {
         run(&format!("const m = {}; if (m) m.playbackRate = {rate};", el(id)));
     }
