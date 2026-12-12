@@ -54,6 +54,8 @@ pub struct RProps {
     pub underline: Option<bool>,
     pub strike: Option<bool>,
     pub color: Option<Rgba>,
+    /// Marker-pen colour behind the text.
+    pub highlight: Option<Rgba>,
     pub font: Option<String>,
     /// Extra character spacing, points.
     pub spacing: Option<f64>,
@@ -67,7 +69,7 @@ impl RProps {
         macro_rules! take {
             ($($f:ident),*) => { $(if o.$f.is_some() { self.$f = o.$f.clone(); })* };
         }
-        take!(size, bold, italic, underline, strike, color, font, spacing, caps, baseline);
+        take!(size, bold, italic, underline, strike, color, highlight, font, spacing, caps, baseline);
     }
 
     fn read(n: Node, pal: &Palette) -> RProps {
@@ -84,6 +86,9 @@ impl RProps {
         };
         if let Some(fill) = xml::child(n, "solidFill") {
             p.color = pal.color_in(fill, None);
+        }
+        if let Some(h) = xml::child(n, "highlight") {
+            p.highlight = pal.color_in(h, None);
         }
         if let Some(latin) = xml::child(n, "latin") {
             p.font = xml::attr(latin, "typeface").and_then(|t| pal.font(t));
@@ -475,6 +480,10 @@ fn span_html(s: &Span, base: &RProps, k: f64, base_px: f64) -> String {
         if let Some(c) = s.props.color {
             css.push(format!("color:{}", c.css()));
         }
+    }
+    // A block has no highlight of its own, so each highlighted run carries it.
+    if let Some(c) = s.props.highlight {
+        css.push(format!("background-color:{}", c.css()));
     }
     let spacing = s.props.spacing.unwrap_or(0.0) * k;
     if (spacing - base.spacing.unwrap_or(0.0) * k).abs() > 0.05 && (0.0..1000.0).contains(&spacing) {

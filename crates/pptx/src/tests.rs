@@ -590,6 +590,14 @@ fn common_charts_are_redrawn_from_their_cached_values() {
 }
 
 #[test]
+fn highlighted_text_keeps_its_marker_colour() {
+    let body = "<a:p><a:r><a:rPr><a:highlight><a:srgbClr val=\"FFFF00\"/></a:highlight></a:rPr><a:t>Long Beach</a:t></a:r></a:p>";
+    let got = run(&one(&text_box(2, "T", IN, IN, 2 * IN, IN, body)));
+    let text = html(&blocks(&got.course, 0)[0]);
+    assert!(text.contains("background-color:#ffff00"), "{text}");
+}
+
+#[test]
 fn links_become_click_triggers() {
     let link = |id: u32, name: &str, hl: &str| {
         format!(
